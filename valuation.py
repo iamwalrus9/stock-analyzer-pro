@@ -26,8 +26,56 @@ def annual_kr(ticker, progress):
     progress.progress(1.0,text='저장 재무 조회 완료')
     return f, []
 
+
+@st.cache_data(ttl=86400,show_spinner=False)
+def valuation_prices(ticker):
+    h=yf.Ticker(ticker).history(period='10y',auto_adjust=False,actions=True)
+    if h.empty: return h
+    h.index=h.index.tz_localize(None) if h.index.tz is not None else h.index
+    return h
+
+def render_bands(ticker,f):
+    st.subheader('역사적 가치평가 · 연구용 참고 밴드')
+    st.caption('저장 공시 접수일 다음 거래일부터 연간 재무 적용. 정정공시 원본 및 자본변동 미검증으로 투자 백테스트에는 사용하지 않습니다.')
+    if not st.checkbox('참고 밴드 표시 (미검증 데이터 포함)',key='bands15_'+ticker): return
+    h=valuation_prices(ticker)
+    if h.empty:
+        st.warning('과거 주가 없음'); return
+    if 'Stock Splits' not in h or h['Stock Splits'].fillna(0).ne(0).any():
+        st.warning('주식분할 이력 존재 또는 확인 불가: 배수 밴드 산출 보류'); return
+    x=f.copy()
+    x['date']=pd.to_datetime(x.receipt.astype(str).str[:8],format='%Y%m%d',errors='coerce')
+    x=x.dropna(subset=['date']).sort_values('date')
+    if x.empty: return
+    x['bps']=x.equity/x.common_shares.where((x.common_shares>0)&(x.preferred_shares==0)&(x.equity>0))
+    p=h[['Close']].dropna().rename_axis('date').reset_index().sort_values('date')
+    p=pd.merge_asof(p,x[['date','eps','bps','year']],on='date',direction='backward',allow_exact_matches=False)
+    p=p[(p.date.dt.year-p.year)<=2].copy()
+    for label,field in [('PER','eps'),('PBR','bps')]:
+        valid=p[(p[field]>0)&(p.Close>0)].copy()
+        if len(valid)<252 or valid.year.nunique()<5:
+            st.info(label+' 밴드: 유효 재무 5개 연도 및 252거래일 미충족'); continue
+        valid['multiple']=valid.Close/valid[field]
+        monthly=valid.set_index('date').resample(pd.offsets.MonthEnd()).last().dropna(subset=['multiple'])
+        levels=monthly.multiple.quantile([.1,.25,.5,.75,.9])
+        fig=go.Figure()
+        fig.add_trace(go.Scatter(x=p.date,y=p.Close,name='주가 (Yahoo Close)'))
+        for q,m in levels.items():
+            fig.add_trace(go.Scatter(x=p.date,y=p[field].where(p[field]>0)*m,name=f'{q:.0%} · {m:.2f}배',connectgaps=False))
+        fig.update_layout(title=label+' 역사적 분위수 밴드 (전체 표본, 사후 분석)',height=420)
+        st.plotly_chart(fig,use_container_width=True)
+        last=p.iloc[-1]
+        if last[field]>0 and last.date==h.index[-1] and last.Close>0:
+            fair=last[field]*levels.loc[.5]
+            a,b,c=st.columns(3)
+            a.metric('최근 참고 '+label,f'{last.Close/last[field]:.2f}배')
+            b.metric('중앙 배수 기준 참고가격',f'{fair:,.0f}원')
+            c.metric('참고 할인율',f'{100*(1-last.Close/fair):.1f}%')
+        st.caption(f'유효 월별 관측 {len(monthly)}개 / 전체 표본 분위수는 미래 정보가 포함된 사후 비교용입니다. 적정가 보장 아님.')
+
+
 def render_value(ticker,info):
-    st.subheader('기업 가치평가 v14 · 실제 연간 재무제표')
+    st.subheader('기업 가치평가 v15 · 실제 연간 재무제표')
     st.caption('연간 공시 기준. 현재 배수는 Yahoo Finance 제공값이며, 과거 배수와 혼용하지 않습니다.')
     a,b=st.columns(2)
     for col,label,key in [(a,'현재 PER','trailingPE'),(b,'현재 PBR','priceToBook')]:
@@ -110,8 +158,11 @@ def render_value(ticker,info):
             if 'receipt' in f:
                 dates=pd.to_datetime(f.receipt.astype(str).str[:8],format='%Y%m%d',errors='coerce')
                 st.dataframe(pd.DataFrame({'연도':f.year.astype(str),'저장 공시 접수일':dates.dt.strftime('%Y-%m-%d'),'EPS':f.eps}),hide_index=True)
-            st.info('정정공시 원본 및 주식분할 이력 검증 전에는 역사적 밴드와 적정주가를 표시하지 않습니다.')
+            try:
+                render_bands(ticker,f)
+            except Exception as e:
+                st.warning('참고 밴드 조회 실패: '+type(e).__name__)
         st.download_button('연간 재무 CSV',f.to_csv(index=False).encode('utf-8-sig'),'financials.csv')
-        st.warning('역사적 PER/PBR 밴드, 적정주가 및 종합점수는 공시시점·주식수·주식분할 검증 후 추가합니다. 현재 배수를 과거에 적용하지 않습니다.')
+        st.warning('참고 밴드는 검증 전 연구용입니다. 확정 적정주가 및 종합점수는 아직 제공하지 않습니다.')
     except Exception as e:
         st.error('재무 조회 실패: '+(str(e) if isinstance(e,ValueError) and str(e).startswith(('DART 응답 코드','DART 기업코드','DART 인증키','DART 기업목록','DART 연결 실패','저장 데이터:')) else type(e).__name__))
