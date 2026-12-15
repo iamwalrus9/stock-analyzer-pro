@@ -34,7 +34,10 @@ def render_value(ticker,info):
         v=info.get(key)
         col.metric(label,f'{v:.2f}배' if isinstance(v,(float,int)) and np.isfinite(v) else '자료 없음')
     state_key='valuation14_'+ticker
-    clicked=st.button('가치평가 데이터 조회',key='value13')
+    clicked=st.button('가치평가 데이터 조회 / 새로고침',key='value13')
+    saved=Path(__file__).resolve().parent/'financial_data'/(ticker.split('.')[0]+'.csv')
+    if ticker.endswith(('.KS','.KQ')) and saved.is_file() and state_key not in st.session_state:
+        clicked=True
     if not clicked and state_key not in st.session_state: return
     try:
         diagnostics=[]
@@ -68,6 +71,20 @@ def render_value(ticker,info):
         st.dataframe(f,hide_index=True)
         st.line_chart(f.set_index('year')[['revenue','operating','profit']])
         st.line_chart(f.set_index('year')[['ROE(%)','부채비율(%)']])
+        if ticker.endswith(('.KS','.KQ')):
+            st.subheader('저장 재무 기반 가치평가')
+            latest=f.iloc[-1]
+            st.caption(f"최근 확보 연간 재무: {int(latest.year)}년 / TTM 아님")
+            price=info.get('regularMarketPrice') or info.get('currentPrice')
+            if not isinstance(price,(int,float)) or not np.isfinite(price) or price<=0:
+                price=None
+            eps=pd.to_numeric(latest.get('eps'),errors='coerce')
+            a,b=st.columns(2)
+            a.metric('연간 EPS 기준 PER',f'{price/eps:.2f}배' if price and pd.notna(eps) and eps>0 else '산출 불가')
+            b.metric('최근 연간 EPS',f'{eps:,.0f}원' if pd.notna(eps) else '자료 없음')
+            st.caption('현재 비수정 주가와 연간 공시 EPS 기준 참고값. 주식분할 등 자본변동 미검증.')
+            st.line_chart(f.set_index('year')[['eps']])
+            st.info('PBR 및 역사적 밴드는 주식 수 정의와 자본변동 검증 전까지 산출을 보류합니다.')
         st.download_button('연간 재무 CSV',f.to_csv(index=False).encode('utf-8-sig'),'financials.csv')
         st.warning('역사적 PER/PBR 밴드, 적정주가 및 종합점수는 공시시점·주식수·주식분할 검증 후 추가합니다. 현재 배수를 과거에 적용하지 않습니다.')
     except Exception as e:
