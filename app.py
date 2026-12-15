@@ -10,7 +10,7 @@ from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v13.0 · OpenDART 연간 재무 / 기존 기능 유지')
+st.caption('배포 확인: v13.1 · OpenDART 진행률 / API 진단')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
