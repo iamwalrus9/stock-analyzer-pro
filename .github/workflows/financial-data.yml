@@ -1,0 +1,43 @@
+name: DART financial data pilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dart-financial-data
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests pandas numpy
+      - name: Collect pilot financial data
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+        run: |
+          test -n "$DART_API_KEY" || { echo "DART secret missing"; exit 1; }
+          python collect_financials.py --tickers 120030 005930 035420
+      - name: Validate and save
+        run: |
+          python - <<'PY'
+          import pandas as pd
+          from pathlib import Path
+          for code in ['120030','005930','035420']:
+              p=Path('financial_data')/(code+'.csv')
+              f=pd.read_csv(p)
+              assert len(f)>0 and {'year','eps','equity','profit'}.issubset(f.columns), code
+              assert f['eps'].notna().any() and f['equity'].notna().any(), code
+              print(code, len(f), 'annual rows')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add financial_data/
+          if ! git diff --cached --quiet; then
+            git commit -m "Update pilot financial data"
+            git push
+          fi
