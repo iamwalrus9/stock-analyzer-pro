@@ -3,15 +3,28 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 
-@st.cache_data(ttl=86400)
+@st.cache_data(ttl=3600)
 def universe():
     import requests
     from io import StringIO
-    import FinanceDataReader as fdr
-    t=fdr.StockListing('KRX')
-    rows=[(str(v.Code).zfill(6)+('.KS' if v.Market=='KOSPI' else '.KQ'),v.Name) for v in t.itertuples() if v.Market in ('KOSPI','KOSDAQ')]
-    if len(rows)<1500: raise ValueError('종목 목록 불완전')
-    return rows
+    errors=[]
+    for url in ['https://raw.githubusercontent.com/FinanceData/marcap/master/data/krx.csv']:
+        try:
+            r=requests.get(url,timeout=20)
+            r.raise_for_status()
+            t=pd.read_csv(StringIO(r.content.decode('utf-8-sig')),dtype=str)
+            rows=[(str(v.Code).zfill(6)+('.KS' if v.Market=='KOSPI' else '.KQ'),v.Name) for v in t.itertuples() if v.Market in ('KOSPI','KOSDAQ')]
+            if len(rows)>1500: return rows,'공개 종목 목록 (최신성 미검증)'
+        except Exception as e: errors.append(str(e))
+    for listing in ['KRX','KRX-DESC']:
+        try:
+            import FinanceDataReader as fdr
+            t=fdr.StockListing(listing)
+            rows=[(str(v.Code).zfill(6)+('.KS' if v.Market=='KOSPI' else '.KQ'),v.Name) for v in t.itertuples() if v.Market in ('KOSPI','KOSDAQ')]
+            if len(rows)>1500: return rows,'FinanceDataReader '+listing
+        except Exception as e: errors.append(str(e))
+    from scanner import KR, KR_NAMES_KO
+    return [(t,KR_NAMES_KO.get(t,t)) for t in KR], '기존 주요 50종목 (전체 목록 조회 실패)'
 
 def values(d):
     out={}
@@ -43,7 +56,9 @@ def render_multi():
     minimum=st.selectbox('최소 충족 개수',[9,8,7],key='multi_min')
     if st.button('전 종목 검색',key='multi_run'):
         try:
-            items=universe()
+            items,source=universe()
+            if '실패' in source: st.warning('전체 시장 목록 조회 실패. 기존 주요 50종목만 검색합니다.')
+            st.info(source)
         except Exception as e:
             st.error(f'대체 종목 목록 조회 실패: {e}')
             return
@@ -59,7 +74,7 @@ def render_multi():
                 continue
             for t,n in chunk:
                 try:
-                    d=data[t].dropna(subset=['High','Low','Close'])
+                    d=(data[t] if isinstance(data.columns,pd.MultiIndex) else data).dropna(subset=['High','Low','Close'])
                     if d.empty: raise ValueError()
                     if (pd.Timestamp.now(tz='Asia/Seoul').date()-d.index[-1].date()).days>7: raise ValueError()
                     v,c=values(d)
@@ -69,7 +84,7 @@ def render_multi():
                 except Exception:
                     failed.append(t)
             progress.progress(min(1,(i+len(chunk))/len(items)))
-        st.session_state['multi_result']=(pd.DataFrame(results),failed,len(items),threshold,market)
+        st.session_state['multi_result']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
     if 'multi_result' in st.session_state:
         df,failed,total,used,used_market=st.session_state['multi_result']
         st.caption(f'{used_market} · 기준 {used} · 전체 {total} / 계산 성공 {len(df)} / 실패 {len(failed)}')
@@ -82,4 +97,4 @@ def render_multi():
         cols=[f'{p} {n}' for p in ['일','주','월'] for n in [5,10,20]]
         st.dataframe(result.style.format({c:'{:.2f}' for c in cols}).map(lambda x:'background-color:#d1fae5;color:#065f46' if x<=used else '',subset=cols),use_container_width=True,hide_index=True)
         st.download_button('검색 결과 CSV',result.to_csv(index=False).encode('utf-8-sig'),'multi_stoch.csv','text/csv')
-        st.caption('과매도는 매수 확정 신호가 아닙니다. 종목 목록은 FinanceDataReader KRX 기준이며 시가총액·관리종목·거래정지 별도 필터는 아직 없습니다.')
+        st.caption('과매도는 매수 확정 신호가 아닙니다. 종목 목록 출처는 위에 표시이며 시가총액·관리종목·거래정지 별도 필터는 아직 없습니다.')
