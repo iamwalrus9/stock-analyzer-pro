@@ -3,13 +3,14 @@ import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
 import yfinance as yf
+from valuation import render_value
 from scanner import render_scanner
 from stoch_compare import render_stoch_comparison
 from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v12.3 · 전체 목록 자동완성 / 최근 100개')
+st.caption('배포 확인: v13.0 · OpenDART 연간 재무 / 기존 기능 유지')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -315,7 +316,7 @@ with t1:
     pe=info.get('trailingPE');pb=info.get('priceToBook')
     c2.metric('현재 PER',f'{pe:.2f}배' if isinstance(pe,(int,float)) and np.isfinite(pe) else '자료 없음')
     c3.metric('현재 PBR',f'{pb:.2f}배' if isinstance(pb,(int,float)) and np.isfinite(pb) else '자료 없음')
-    st.warning('10년 PER/PBR 밴드는 아직 구현되지 않았습니다. 실제 과거 EPS/BPS 시계열 확보 후 추가해야 하며, 현재 PER/PBR을 과거에 소급 적용하지 않습니다.')
+    render_value(ticker,info)
 with t2:
     days={'최근 1년':252,'최근 3년':756,'최대 10년':len(d)}[chart_days]
     v=d.tail(days)
