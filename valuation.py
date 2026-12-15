@@ -27,7 +27,7 @@ def annual_kr(ticker, progress):
     return f, []
 
 def render_value(ticker,info):
-    st.subheader('기업 가치평가 · 실제 연간 재무제표')
+    st.subheader('기업 가치평가 v14 · 실제 연간 재무제표')
     st.caption('연간 공시 기준. 현재 배수는 Yahoo Finance 제공값이며, 과거 배수와 혼용하지 않습니다.')
     a,b=st.columns(2)
     for col,label,key in [(a,'현재 PER','trailingPE'),(b,'현재 PBR','priceToBook')]:
@@ -68,9 +68,22 @@ def render_value(ticker,info):
         f['ROE(%)']=100*f.profit/((f.equity+f.equity.shift())/2).where((f.equity>0)&(f.equity.shift()>0)&(f.year.diff()==1)&(f.scope==f.scope.shift()))
         f['부채비율(%)']=100*f.liabilities/f.total_equity.where(f.total_equity>0)
         st.caption(f'확보 기간: {f.year.min()}~{f.year.max()} / {len(f)}개 연도. 연결 우선, 별도 대체 시 표에 표시.')
-        st.dataframe(f,hide_index=True)
-        st.line_chart(f.set_index('year')[['revenue','operating','profit']])
-        st.line_chart(f.set_index('year')[['ROE(%)','부채비율(%)']])
+        kr=ticker.endswith(('.KS','.KQ'))
+        unit='억원' if kr else '백만 (재무제표 통화)'
+        scale=1e8 if kr else 1e6
+        names={'year':'연도','scope':'재무 구분','revenue':'매출액','operating':'영업이익','profit':'순이익','equity':'지배주주 자본 / 별도 자본','liabilities':'부채총계','total_equity':'자본총계','eps':'EPS','receipt':'공시 접수번호','common_shares':'보통주 유통주식수','preferred_shares':'우선주 유통주식수','shares_status':'주식수 조회 상태'}
+        display=f.copy()
+        for k in ['revenue','operating','profit','equity','liabilities','total_equity']:
+            display[k]=(display[k]/scale).round(2)
+            names[k]+=' ('+unit+')'
+        display['year']=display.year.astype(str)
+        display['scope']=display.scope.replace({'CFS':'연결','OFS':'별도'})
+        display=display.rename(columns=names)
+        st.dataframe(display,hide_index=True)
+        st.markdown('**매출액 및 이익 추이 ('+unit+')**')
+        st.line_chart(display.set_index('연도')[[names[k] for k in ['revenue','operating','profit']]])
+        st.markdown('**재무 건전성 추이 (%)**')
+        st.line_chart(display.set_index('연도')[['ROE(%)','부채비율(%)']])
         if ticker.endswith(('.KS','.KQ')):
             st.subheader('저장 재무 기반 가치평가')
             latest=f.iloc[-1]
@@ -83,8 +96,21 @@ def render_value(ticker,info):
             a.metric('연간 EPS 기준 PER',f'{price/eps:.2f}배' if price and pd.notna(eps) and eps>0 else '산출 불가')
             b.metric('최근 연간 EPS',f'{eps:,.0f}원' if pd.notna(eps) else '자료 없음')
             st.caption('현재 비수정 주가와 연간 공시 EPS 기준 참고값. 주식분할 등 자본변동 미검증.')
-            st.line_chart(f.set_index('year')[['eps']])
-            st.info('PBR 및 역사적 밴드는 주식 수 정의와 자본변동 검증 전까지 산출을 보류합니다.')
+            st.line_chart(display.set_index('연도')[['EPS']])
+            shares=pd.to_numeric(latest.get('common_shares'),errors='coerce')
+            pref=pd.to_numeric(latest.get('preferred_shares'),errors='coerce')
+            equity=pd.to_numeric(latest.get('equity'),errors='coerce')
+            if pd.notna(shares) and shares>0 and pd.notna(pref) and pref==0 and pd.notna(equity) and equity>0:
+                bps=equity/shares
+                st.metric('연말 유통주식수 기준 참고 PBR',f'{price/bps:.2f}배' if price else '산출 불가')
+            else:
+                st.info('우선주 권리 또는 주식수 미확인: PBR 산출 보류 (누락은 0으로 간주하지 않음).')
+            st.caption('DART 유통주식수는 발행주식수에서 자기주식을 제외한 수량입니다.')
+            st.markdown('**공시 기준일 검토**')
+            if 'receipt' in f:
+                dates=pd.to_datetime(f.receipt.astype(str).str[:8],format='%Y%m%d',errors='coerce')
+                st.dataframe(pd.DataFrame({'연도':f.year.astype(str),'저장 공시 접수일':dates.dt.strftime('%Y-%m-%d'),'EPS':f.eps}),hide_index=True)
+            st.info('정정공시 원본 및 주식분할 이력 검증 전에는 역사적 밴드와 적정주가를 표시하지 않습니다.')
         st.download_button('연간 재무 CSV',f.to_csv(index=False).encode('utf-8-sig'),'financials.csv')
         st.warning('역사적 PER/PBR 밴드, 적정주가 및 종합점수는 공시시점·주식수·주식분할 검증 후 추가합니다. 현재 배수를 과거에 적용하지 않습니다.')
     except Exception as e:
