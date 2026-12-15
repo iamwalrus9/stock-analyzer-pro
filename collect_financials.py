@@ -6,6 +6,12 @@ import pandas as pd
 import numpy as np
 import argparse
 
+def dart_key():
+    key = os.environ.get('DART_API_KEY', '').strip().strip('"').strip("'").strip()
+    if len(key) != 40 or not key.isascii() or not key.isalnum():
+        raise ValueError('DART 인증키 형식 오류: 영문/숫자 40자리 필요 (실제 키는 출력하지 않음)')
+    return key
+
 def dart_get(url, params, stage):
     for attempt in range(3):
         try:
@@ -17,11 +23,11 @@ def dart_get(url, params, stage):
 
 @lru_cache(maxsize=1)
 def corp_map():
-    r=dart_get('https://opendart.fss.or.kr/api/corpCode.xml',{'crtfc_key':os.environ['DART_API_KEY']},'기업코드 ZIP')
+    r=dart_get('https://opendart.fss.or.kr/api/corpCode.xml',{'crtfc_key':dart_key()},'기업코드 ZIP')
     if not r.ok: raise ValueError(f'DART 기업목록 HTTP {r.status_code}')
     if not zipfile.is_zipfile(io.BytesIO(r.content)):
         root=ET.fromstring(r.content)
-        raise ValueError('DART 응답 코드 '+str(root.findtext('status')))
+        raise ValueError('DART 응답 코드 '+str(root.findtext('status'))+' / '+str(root.findtext('message','')).replace(dart_key(),'[REDACTED]')[:300])
     with zipfile.ZipFile(io.BytesIO(r.content)) as z:
         root=ET.fromstring(z.read(z.namelist()[0]))
     return {x.findtext('stock_code','').strip():x.findtext('corp_code') for x in root.findall('list') if x.findtext('stock_code','').strip()}
@@ -36,12 +42,12 @@ def annual_kr(ticker, progress):
     for i,year in enumerate(years):
         progress.progress(i/len(years), text=f'{year}년 재무 조회 중 ({i+1}/{len(years)})')
         for fs in ['CFS','OFS']:
-            r=dart_get('https://opendart.fss.or.kr/api/fnlttSinglAcntAll.json',{'crtfc_key':os.environ['DART_API_KEY'],'corp_code':corp,'bsns_year':year,'reprt_code':'11011','fs_div':fs},f'{year}년 {fs}')
+            r=dart_get('https://opendart.fss.or.kr/api/fnlttSinglAcntAll.json',{'crtfc_key':dart_key(),'corp_code':corp,'bsns_year':year,'reprt_code':'11011','fs_div':fs},f'{year}년 {fs}')
             if not r.ok: raise ValueError(f'DART 응답 코드 HTTP {r.status_code}')
             j=r.json()
             diagnostics.append({'year':year,'scope':fs,'status':j.get('status')})
             if j.get('status')=='013': continue
-            if j.get('status')!='000': raise ValueError('DART 응답 코드 '+str(j.get('status')))
+            if j.get('status')!='000': raise ValueError('DART 응답 코드 '+str(j.get('status'))+' / '+str(j.get('message','')).replace(dart_key(),'[REDACTED]')[:300])
             items=j.get('list',[])
             def val(ids,names=()):
                 for target in ids:
