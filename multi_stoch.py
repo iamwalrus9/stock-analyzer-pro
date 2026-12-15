@@ -7,14 +7,10 @@ import yfinance as yf
 def universe():
     import requests
     from io import StringIO
-    url='https://kind.krx.co.kr/corpgeneral/corpList.do'
-    rows=[]
-    for market,suffix in [('stockMkt','.KS'),('kosdaqMkt','.KQ')]:
-        r=requests.get(url,params={'method':'download','marketType':market},headers={'User-Agent':'Mozilla/5.0'},timeout=30)
-        r.raise_for_status()
-        t=pd.read_html(StringIO(r.content.decode('euc-kr',errors='replace')))[0]
-        for _,v in t.iterrows():
-            rows.append((str(v['종목코드']).zfill(6)+suffix,str(v['회사명'])))
+    import FinanceDataReader as fdr
+    t=fdr.StockListing('KRX')
+    rows=[(str(v.Code).zfill(6)+('.KS' if v.Market=='KOSPI' else '.KQ'),v.Name) for v in t.itertuples() if v.Market in ('KOSPI','KOSDAQ')]
+    if len(rows)<1500: raise ValueError('종목 목록 불완전')
     return rows
 
 def values(d):
@@ -49,7 +45,7 @@ def render_multi():
         try:
             items=universe()
         except Exception as e:
-            st.error(f'KRX 종목 목록 조회 실패: {e}')
+            st.error(f'대체 종목 목록 조회 실패: {e}')
             return
         items=[(t,n) for t,n in items if market=='전체' or t.endswith('.KS' if market=='코스피' else '.KQ')]
         results=[]; failed=[]; progress=st.progress(0)
@@ -86,4 +82,4 @@ def render_multi():
         cols=[f'{p} {n}' for p in ['일','주','월'] for n in [5,10,20]]
         st.dataframe(result.style.format({c:'{:.2f}' for c in cols}).map(lambda x:'background-color:#d1fae5;color:#065f46' if x<=used else '',subset=cols),use_container_width=True,hide_index=True)
         st.download_button('검색 결과 CSV',result.to_csv(index=False).encode('utf-8-sig'),'multi_stoch.csv','text/csv')
-        st.caption('과매도는 매수 확정 신호가 아닙니다. 종목 목록은 KRX 상장법인 목록 기준이며 시가총액·관리종목·거래정지 별도 필터는 아직 없습니다.')
+        st.caption('과매도는 매수 확정 신호가 아닙니다. 종목 목록은 FinanceDataReader KRX 기준이며 시가총액·관리종목·거래정지 별도 필터는 아직 없습니다.')
