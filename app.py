@@ -9,7 +9,7 @@ from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v11 · 검색 결과 오류 수정')
+st.caption('배포 확인: v12 · 우량주 전략')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -285,7 +285,12 @@ def universe():
                     page+=1
                     if page>20: raise ValueError('API 페이지 제한')
                 if all_items:
-                    try: return parse(pd.DataFrame(all_items)), '공공데이터 API '+day
+                    try:
+                        parsed=parse(pd.DataFrame(all_items))
+                        try:
+                            pd.DataFrame([(t[:-3],n,'KOSPI' if t.endswith('.KS') else 'KOSDAQ') for t,n in parsed],columns=['Code','Name','Market']).to_csv(Path(__file__).resolve().parent/'krx_tickers.csv',index=False)
+                        except OSError: pass
+                        return parsed, '공공데이터 API '+day
                     except ValueError as e:
                         errors.append(day+' '+str(e))
             errors.append('최근 10일 유효 목록 없음')
@@ -406,5 +411,113 @@ def render_multi():
         st.download_button('검색 결과 CSV',result.to_csv(index=False).encode('utf-8-sig'),'multi_stoch.csv','text/csv')
         st.caption('과매도는 매수 확정 신호가 아닙니다. 종목 목록 출처는 위에 표시이며 시가총액·관리종목·거래정지 별도 필터는 아직 없습니다.')
 
+def strategy_signals(d):
+    # Completed weekly/monthly bars only; publish at actual last session of each period.
+    d=d.copy()
+    d.index=pd.to_datetime(d.index).tz_localize(None)
+    def calc(b):
+        out=pd.DataFrame(index=b.index)
+        for n,s in [(5,3),(10,5),(20,10)]:
+            lo=b.Low.rolling(n).min(); hi=b.High.rolling(n).max()
+            k=(100*(b.Close-lo)/(hi-lo).replace(0,np.nan)).rolling(s).mean()
+            out[str(n)]=k
+            if n==5:
+                sig=k.rolling(s).mean()
+                out['cross']=((k.shift()<=sig.shift())&(k>sig)).rolling(4 if len(b)<len(d) else 5,min_periods=1).max()
+        return out
+    frames=[calc(d)]
+    for rule in ['W-FRI','ME']:
+        b=d.resample(rule).agg({'High':'max','Low':'min','Close':'last'}).dropna()
+        # Calendar period end alignment is conservative and avoids future data.
+        frames.append(calc(b).reindex(d.index,method='ffill'))
+    day,week,month=frames
+    counts=[sum(f[str(n)]<=v for n,v in zip([5,10,20],limits)) for f,limits in zip(frames,[[30,35,40],[30,35,40],[40,45,50]])]
+    valid=pd.concat([f[['5','10','20']] for f in frames],axis=1).notna().all(axis=1)
+    ma=d.Close.rolling(200).mean()
+    dc=day.cross.eq(1); wc=week.cross.eq(1)
+    return pd.DataFrame({'A':valid&(sum(counts)>=6)&(counts[1]>=2)&(counts[2]>=2)&dc,'B':valid&(d.Close>ma)&(ma>ma.shift(20))&(counts[0]>=2)&(sum(week[str(n)]<=50 for n in [5,10,20])>=2),'C':valid&(month['10']<=50)&(month['20']<=50)&wc&dc,'충족':sum(counts)},index=d.index)
+
+@st.cache_data(ttl=86400,show_spinner=False)
+def quality(t):
+    q=yf.Ticker(t)
+    info=q.info or {}
+    return {k:info.get(k) for k in ['marketCap','returnOnEquity','debtToEquity','operatingMargins','sector','quoteType','priceToBook','trailingPE']}
+
+def render_quality():
+    import time
+    st.subheader('v12 우량주 A/B/C 전략')
+    st.caption('완료 주·월봉 기준 / 현재 재무 필터 / 기술적 백테스트는 별도')
+    cap=st.number_input('최소 시가총액 (억원)',value=3000,min_value=0,key='qcap')
+    roe=st.number_input('최소 ROE (%)',value=5.0,key='qroe')
+    debt=st.number_input('최대 부채비율 (%)',value=200.0,key='qdebt')
+    if st.button('우량주 전체 검색',key='qrun'):
+        try: items,source=universe()
+        except Exception as e: st.error(str(e)); return
+        rows=[]; failures=[]; missing=[]; excluded=[]
+        backup=pd.DataFrame([(t[:-3],n,'KOSPI' if t.endswith('.KS') else 'KOSDAQ') for t,n in items],columns=['Code','Name','Market'])
+        progress=st.progress(0)
+        def examine(t,n,d):
+            if d.empty: raise ValueError('가격 없음')
+            if (pd.Timestamp.now(tz='Asia/Seoul').date()-d.index[-1].date()).days>7: raise ValueError('최근 거래 없음')
+            if len(d)<200: raise ValueError('이력 부족')
+            sig=strategy_signals(d).iloc[-1]
+            modes=[k for k in ['A','B','C'] if sig[k]]
+            if not modes: return
+            if '스팩' in n or 'SPAC' in n.upper() or '관리종목' in n or n.endswith(('우','우B','우C')) or d.Volume.tail(5).sum()==0:
+                excluded.append((t,'명칭/거래량 제외')); return
+            q=quality(t)
+            financial=q.get('sector')=='Financial Services'
+            keys=['marketCap','returnOnEquity','operatingMargins','quoteType','sector']+([] if financial else ['debtToEquity'])
+            if any(q.get(k) is None for k in keys):
+                missing.append((t,n,'재무 누락')); return
+            if q['quoteType']!='EQUITY' or q['marketCap']<cap*1e8 or q['returnOnEquity']<roe/100 or q['operatingMargins']<=0 or (not financial and not 0<=q['debtToEquity']<=debt):
+                excluded.append((t,'재무 기준 미충족')); return
+            # Provisional transparent score; no historical valuation claims.
+            score=30+25*float(sig['충족'])/9+20*len(modes)/3
+            pe=q.get('trailingPE'); pb=q.get('priceToBook')
+            score+=7.5*int(pe is not None and 0<pe<=15)+7.5*int(pb is not None and 0<pb<=1.5)
+            avg=d.Volume.tail(20).mean()
+            score+=10*int(avg>0 and d.Volume.iloc[-1]>avg)
+            rows.append({'종목명':n,'티커':t,'전략':','.join(modes),'점수':round(score,1),'시총(억)':round(q['marketCap']/1e8),'ROE':round(q['returnOnEquity']*100,2),'부채비율':q.get('debtToEquity'),'금융주':financial,'영업마진(TTM)':q['operatingMargins'],'충족':int(sig['충족'])})
+        retry=[]
+        for i in range(0,len(items),50):
+            chunk=items[i:i+50]
+            try: data=batch(tuple(t for t,n in chunk))
+            except Exception: data=pd.DataFrame()
+            for t,n in chunk:
+                try:
+                    d=(data[t] if isinstance(data.columns,pd.MultiIndex) else data).dropna(subset=['High','Low','Close'])
+                    examine(t,n,d)
+                except Exception: retry.append((t,n))
+            progress.progress((i+len(chunk))/len(items))
+            time.sleep(1)
+        for t,n in retry:
+            try:
+                d=yf.Ticker(t).history(period='4y',auto_adjust=True)
+                examine(t,n,d)
+            except Exception as e:
+                failures.append((t,n,type(e).__name__,str(e) if isinstance(e,ValueError) else '조회/계산 실패'))
+            time.sleep(.2)
+        st.session_state['quality_v12']=(pd.DataFrame(rows),pd.DataFrame(missing,columns=['티커','종목명','사유']),pd.DataFrame(failures,columns=['티커','종목명','유형','사유']),backup,len(excluded))
+    if 'quality_v12' in st.session_state:
+        r,m,f,b,e=st.session_state['quality_v12']
+        st.write(f'후보 {len(r)} / 재무 누락 {len(m)} / 재시도 실패 {len(f)} / 필터 제외 {e}')
+        st.dataframe(r.sort_values('점수',ascending=False) if not r.empty else r)
+        st.dataframe(m); st.dataframe(f)
+        st.download_button('전체 종목 CSV 백업',b.to_csv(index=False).encode('utf-8-sig'),'krx_tickers.csv')
+    st.warning('영업마진 TTM은 연간 영업이익의 대용 지표입니다. 관리종목/우선주 명칭 필터는 불완전하며 공식 지정 정보는 미연동입니다. 점수는 임시 기준입니다.')
+    st.subheader('선택 종목 A/B/C 기술적 10년 백테스트')
+    st.caption('현재 재무조건을 과거에 적용하지 않습니다. 완료 주·월봉, 다음 시가 진입, 편도 비용 적용. 단일 종목 연구이며 시장 전체 검증 아님.')
+    if st.button('전략별 백테스트',key='qback'):
+        sig=strategy_signals(hist)
+        out=[]
+        for mode in ['A','B','C']:
+            for h in [21,63,126,252]:
+                tr,eq=run_backtest(d,sig[mode],h,fee)
+                out.append({'전략':mode,'보유 거래일':h,'거래수':len(tr),'승률':(tr['수익률(%)']>0).mean()*100 if len(tr) else None,'평균 수익률':tr['수익률(%)'].mean() if len(tr) else None,'MDD':mdd(eq),'누적 수익률':(eq.iloc[-1]-1)*100})
+        st.dataframe(pd.DataFrame(out))
+
 with t7:
     render_multi()
+    st.divider()
+    render_quality()
