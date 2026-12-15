@@ -9,7 +9,7 @@ from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v7 · API/CSV/분할 검색')
+st.caption('배포 확인: v8 · 공식 API V2')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -259,7 +259,7 @@ def universe():
                 all_items=[]
                 page=1
                 while True:
-                    r=requests.get('https://apis.data.go.kr/1160100/service/GetKrxListedInfoService/getItemInfo',params={'serviceKey':key,'resultType':'json','numOfRows':1000,'pageNo':page,'basDt':day},timeout=25)
+                    r=requests.get('https://apis.data.go.kr/1160100/GetKrxListedInfoService_V2/getItemInfo_V2',params={'serviceKey':key,'resultType':'json','numOfRows':1000,'pageNo':page,'basDt':day},timeout=25)
                     r.raise_for_status()
                     response=r.json()['response']
                     if str(response['header']['resultCode'])!='00': raise ValueError('API 응답 코드 '+str(response['header']['resultCode']))
@@ -272,6 +272,8 @@ def universe():
                     page+=1
                     if page>20: raise ValueError('API 페이지 제한')
                 if all_items: return parse(pd.DataFrame(all_items)), '공공데이터 API '+day
+        except requests.HTTPError as e:
+            errors.append('공공데이터 API HTTP '+str(e.response.status_code if e.response is not None else 'unknown'))
         except Exception as e: errors.append('공공데이터 API: '+type(e).__name__)
     else: errors.append('공공데이터 API 키 미설정')
     try:
@@ -304,7 +306,7 @@ def batch(tickers):
 
 def render_multi():
     st.subheader('일·주·월봉 9중 스토캐스틱 과매도')
-    st.caption('검색 엔진 v7 · API/CSV/분할 검색')
+    st.caption('검색 엔진 v8 · 공식 API V2')
     st.caption('Slow %K 단순이동평균 방식 (5,3,3), (10,5,5), (20,10,10). 진행 중인 일·주·월봉 포함. 증권사 계산 방식과 차이가 있을 수 있습니다.')
     market=st.selectbox('시장',['전체','코스피','코스닥'],key='multi_market')
     threshold=st.slider('과매도 기준',5,40,20,key='multi_threshold')
@@ -364,8 +366,8 @@ def render_multi():
                 except Exception:
                     failed.append(t)
             progress.progress(min(1,(i+len(chunk))/len(items)))
-        st.session_state['multi_result_v7']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
-    if 'multi_result_v7' in st.session_state:
+        st.session_state['multi_result_v8']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
+    if 'multi_result_v8' in st.session_state:
         df,failed,total,used,used_market=st.session_state['multi_result']
         st.caption(f'{used_market} · 기준 {used} · 전체 {total} / 계산 성공 {len(df)} / 실패 {len(failed)}')
         if failed:
