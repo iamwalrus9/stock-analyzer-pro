@@ -63,6 +63,20 @@ def annual_kr(ticker, progress):
             equity=val(['ifrs-full_EquityAttributableToOwnersOfParent'], ['지배기업소유주지분','지배기업의소유주에게귀속되는자본','지배기업소유주에게귀속되는자본','지배기업소유주지분합계']) if fs=='CFS' else val(['ifrs-full_Equity'], ['자본총계'])
             profit=val(['ifrs-full_ProfitLossAttributableToOwnersOfParent'], ['지배기업소유주지분순이익','지배기업의소유주에게귀속되는당기순이익','지배기업소유주에게귀속되는당기순이익','지배기업소유주지분당기순이익']) if fs=='CFS' else val(['ifrs-full_ProfitLoss'], ['당기순이익','당기순이익(손실)','당기순손익'])
             rows.append({'year':year,'scope':fs,'revenue':val(['ifrs-full_Revenue','ifrs-full_RevenueFromContractsWithCustomers'],['매출액','영업수익','매출','수익(매출액)','매출수익']),'operating':val(['dart_OperatingIncomeLoss'],['영업이익','영업이익(손실)']),'profit':profit,'equity':equity,'liabilities':val(['ifrs-full_Liabilities'],['부채총계']),'total_equity':val(['ifrs-full_Equity'],['자본총계']),'eps':val(['ifrs-full_BasicEarningsLossPerShare'],['기본주당이익','기본주당이익(손실)','기본주당순이익','기본주당순이익(손실)','기본주당손익']),'receipt':str(items[0].get('rcept_no','')) if items else ''})
+            # Historical year-end share counts from the annual report.
+            sr=dart_get('https://opendart.fss.or.kr/api/stockTotqySttus.json',{'crtfc_key':dart_key(),'corp_code':corp,'bsns_year':year,'reprt_code':'11011'},f'{year}년 주식수')
+            sj=sr.json() if sr.ok else {}
+            rows[-1]['shares_status']=sj.get('status',str(sr.status_code))
+            rows[-1]['common_shares']=np.nan
+            rows[-1]['preferred_shares']=np.nan
+            if sj.get('status')=='000':
+                def share_count(x):
+                    try: return float(str(x.get('distb_stock_co','')).replace(',',''))
+                    except ValueError: return np.nan
+                common=[share_count(x) for x in sj.get('list',[]) if ''.join(x.get('se','').split()) in ('보통주','보통주식')]
+                preferred=[share_count(x) for x in sj.get('list',[]) if '우선' in x.get('se','') or '종류' in x.get('se','')]
+                rows[-1]['common_shares']=common[0] if len(common)==1 else np.nan
+                rows[-1]['preferred_shares']=sum(preferred) if preferred and all(np.isfinite(preferred)) else np.nan
             break
     progress.progress(1.0, text='연간 재무 조회 완료')
     return pd.DataFrame(rows), diagnostics
