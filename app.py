@@ -10,6 +10,7 @@ from multi_stoch import render_multi
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
+st.caption('배포 확인: v5.1 · 9중 과매도 CSV 지원')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
