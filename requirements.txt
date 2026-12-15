@@ -6,3 +6,5 @@ yfinance>=0.2.50,<2
 
 lxml>=5,<7
 requests>=2.31,<3
+
+finance-datareader>=0.9.96,<1
