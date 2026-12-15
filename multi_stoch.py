@@ -1,0 +1,89 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import yfinance as yf
+
+@st.cache_data(ttl=86400)
+def universe():
+    import requests
+    from io import StringIO
+    url='https://kind.krx.co.kr/corpgeneral/corpList.do'
+    rows=[]
+    for market,suffix in [('stockMkt','.KS'),('kosdaqMkt','.KQ')]:
+        r=requests.get(url,params={'method':'download','marketType':market},headers={'User-Agent':'Mozilla/5.0'},timeout=30)
+        r.raise_for_status()
+        t=pd.read_html(StringIO(r.content.decode('euc-kr',errors='replace')))[0]
+        for _,v in t.iterrows():
+            rows.append((str(v['종목코드']).zfill(6)+suffix,str(v['회사명'])))
+    return rows
+
+def values(d):
+    out={}
+    cross=False
+    for label,rule in [('일','D'),('주','W-FRI'),('월','ME')]:
+        if label=='일':
+            b=d
+        else:
+            b=d.resample(rule).agg({'High':'max','Low':'min','Close':'last'}).dropna()
+        for n,s in [(5,3),(10,5),(20,10)]:
+            lo=b.Low.rolling(n).min()
+            hi=b.High.rolling(n).max()
+            k=(100*(b.Close-lo)/(hi-lo).replace(0,np.nan)).rolling(s).mean()
+            signal=k.rolling(s).mean()
+            out[f'{label} {n}']=float(k.iloc[-1])
+            if label=='일' and n==5 and len(k)>1:
+                cross=bool(k.iloc[-2]<=signal.iloc[-2] and k.iloc[-1]>signal.iloc[-1])
+    return out,cross
+
+@st.cache_data(ttl=3600,show_spinner=False)
+def batch(tickers):
+    return yf.download(list(tickers),period='4y',auto_adjust=True,group_by='ticker',threads=4,progress=False)
+
+def render_multi():
+    st.subheader('일·주·월봉 9중 스토캐스틱 과매도')
+    st.caption('Slow %K 단순이동평균 방식 (5,3,3), (10,5,5), (20,10,10). 진행 중인 일·주·월봉 포함. 증권사 계산 방식과 차이가 있을 수 있습니다.')
+    market=st.selectbox('시장',['전체','코스피','코스닥'],key='multi_market')
+    threshold=st.slider('과매도 기준',5,40,20,key='multi_threshold')
+    minimum=st.selectbox('최소 충족 개수',[9,8,7],key='multi_min')
+    if st.button('전 종목 검색',key='multi_run'):
+        try:
+            items=universe()
+        except Exception as e:
+            st.error(f'KRX 종목 목록 조회 실패: {e}')
+            return
+        items=[(t,n) for t,n in items if market=='전체' or t.endswith('.KS' if market=='코스피' else '.KQ')]
+        results=[]; failed=[]; progress=st.progress(0)
+        for i in range(0,len(items),40):
+            chunk=items[i:i+40]
+            try:
+                data=batch(tuple(t for t,n in chunk))
+            except Exception:
+                failed.extend(t for t,n in chunk)
+                progress.progress(min(1,(i+len(chunk))/len(items)))
+                continue
+            for t,n in chunk:
+                try:
+                    d=data[t].dropna(subset=['High','Low','Close'])
+                    if d.empty: raise ValueError()
+                    if (pd.Timestamp.now(tz='Asia/Seoul').date()-d.index[-1].date()).days>7: raise ValueError()
+                    v,c=values(d)
+                    if not all(np.isfinite(x) for x in v.values()): raise ValueError()
+                    count=sum(x<=threshold for x in v.values())
+                    results.append({'종목명':n,'티커':t,'기준일':str(d.index[-1].date()),'충족':count,'등급':{9:'S',8:'A',7:'B'}.get(count,'-'),'일봉 단기 골든크로스':c,**v})
+                except Exception:
+                    failed.append(t)
+            progress.progress(min(1,(i+len(chunk))/len(items)))
+        st.session_state['multi_result']=(pd.DataFrame(results),failed,len(items),threshold,market)
+    if 'multi_result' in st.session_state:
+        df,failed,total,used,used_market=st.session_state['multi_result']
+        st.caption(f'{used_market} · 기준 {used} · 전체 {total} / 계산 성공 {len(df)} / 실패 {len(failed)}')
+        if failed:
+            st.warning('조회 실패 또는 데이터 부족 종목은 제외되었습니다. 전체 시장의 완전한 결과가 아닐 수 있습니다.')
+            with st.expander('실패 티커'): st.write(', '.join(failed))
+        if df.empty: return
+        result=df[df['충족']>=minimum].sort_values('충족',ascending=False)
+        st.write(f'조건 충족: {len(result)}개')
+        cols=[f'{p} {n}' for p in ['일','주','월'] for n in [5,10,20]]
+        st.dataframe(result.style.format({c:'{:.2f}' for c in cols}).map(lambda x:'background-color:#d1fae5;color:#065f46' if x<=used else '',subset=cols),use_container_width=True,hide_index=True)
+        st.download_button('검색 결과 CSV',result.to_csv(index=False).encode('utf-8-sig'),'multi_stoch.csv','text/csv')
+        st.caption('과매도는 매수 확정 신호가 아닙니다. 종목 목록은 KRX 상장법인 목록 기준이며 시가총액·관리종목·거래정지 별도 필터는 아직 없습니다.')
