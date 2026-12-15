@@ -23,6 +23,26 @@ def universe():
             rows=[(str(v.Code).zfill(6)+('.KS' if v.Market=='KOSPI' else '.KQ'),v.Name) for v in t.itertuples() if v.Market in ('KOSPI','KOSDAQ')]
             if len(rows)>1500: return rows,'FinanceDataReader '+listing
         except Exception as e: errors.append(str(e))
+    try:
+        rows=[]
+        for market,suffix in [('0','.KS'),('1','.KQ')]:
+            for page in range(1,100):
+                resp=requests.get('https://finance.naver.com/sise/sise_market_sum.naver',params={'sosok':market,'page':page},headers={'User-Agent':'Mozilla/5.0'},timeout=15)
+                resp.raise_for_status()
+                from bs4 import BeautifulSoup
+                soup=BeautifulSoup(resp.content,'html.parser',from_encoding='euc-kr')
+                links=soup.select('table.type_2 a.tltle')
+                if not links: break
+                from urllib.parse import urlparse,parse_qs
+                new=[]
+                for a in links:
+                    code=parse_qs(urlparse(a.get('href','')).query).get('code',[''])[0]
+                    if len(code)==6 and code.isdigit(): new.append((code+suffix,a.get_text(strip=True)))
+                if not new or all(x in rows for x in new): break
+                rows.extend(new)
+        rows=list(dict.fromkeys(rows))
+        if len(rows)>1500: return rows,'네이버 금융 시장 목록 (우선주 등 포함 가능)'
+    except Exception as e: errors.append(str(e))
     from scanner import KR, KR_NAMES_KO
     return [(t,KR_NAMES_KO.get(t,t)) for t in KR], '기존 주요 50종목 (전체 목록 조회 실패)'
 
@@ -50,6 +70,7 @@ def batch(tickers):
 
 def render_multi():
     st.subheader('일·주·월봉 9중 스토캐스틱 과매도')
+    st.caption('검색 엔진 v4 · 네이버 금융 목록 대체 지원')
     st.caption('Slow %K 단순이동평균 방식 (5,3,3), (10,5,5), (20,10,10). 진행 중인 일·주·월봉 포함. 증권사 계산 방식과 차이가 있을 수 있습니다.')
     market=st.selectbox('시장',['전체','코스피','코스닥'],key='multi_market')
     threshold=st.slider('과매도 기준',5,40,20,key='multi_threshold')
@@ -92,6 +113,7 @@ def render_multi():
             st.warning('조회 실패 또는 데이터 부족 종목은 제외되었습니다. 전체 시장의 완전한 결과가 아닐 수 있습니다.')
             with st.expander('실패 티커'): st.write(', '.join(failed))
         if df.empty: return
+        if threshold!=used: st.warning('과매도 기준 변경: 다시 검색하면 적용됩니다.')
         result=df[df['충족']>=minimum].sort_values('충족',ascending=False)
         st.write(f'조건 충족: {len(result)}개')
         cols=[f'{p} {n}' for p in ['일','주','월'] for n in [5,10,20]]
