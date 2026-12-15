@@ -9,7 +9,7 @@ from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v12.1 · 백테스트 오류 수정')
+st.caption('배포 확인: v12.2 · 한영 종목 검색 / 최근 100개')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -107,9 +107,153 @@ def last_event_date(series):
     dates=series.index[series.fillna(False)]
     return str(dates[-1].date()) if len(dates) else '발생 기록 없음'
 
+@st.cache_data(ttl=3600)
+def universe():
+    import requests
+    from pathlib import Path
+    from datetime import date, timedelta
+    errors=[]
+    def parse(t):
+        t=t.rename(columns={'srtnCd':'Code','itmsNm':'Name','mrktCtg':'Market'})
+        rows={}
+        for v in t.itertuples():
+            code=str(v.Code).strip().upper()
+            if len(code)==7 and code.startswith('A'): code=code[1:]
+            code=code.zfill(6)
+            market=str(v.Market).strip().upper()
+            market={'유가증권':'KOSPI','유가증권시장':'KOSPI','코스피':'KOSPI','코스피시장':'KOSPI','코스닥':'KOSDAQ','코스닥시장':'KOSDAQ'}.get(market,market)
+            if len(code)==6 and code.isdigit() and market in ('KOSPI','KOSDAQ'):
+                rows[code+('.KS' if market=='KOSPI' else '.KQ')]=str(v.Name)
+        if len(rows)<1500 or not any(k.endswith('.KS') for k in rows) or not any(k.endswith('.KQ') for k in rows):
+            raise ValueError('전체 목록 검증 실패: '+str(len(rows))+' / 원본 '+str(len(t))+' / 시장 '+repr(t['Market'].astype(str).value_counts().head(8).to_dict())+' / 코드 예시 '+repr(t['Code'].astype(str).head(5).tolist()))
+        return list(rows.items())
+    try:
+        key=st.secrets.get('DATA_GO_KR_KEY','')
+    except Exception:
+        key=''
+    if key:
+        try:
+            for offset in range(10):
+                day=(date.today()-timedelta(days=offset)).strftime('%Y%m%d')
+                all_items=[]
+                page=1
+                while True:
+                    r=requests.get('https://apis.data.go.kr/1160100/GetKrxListedInfoService_V2/getItemInfo_V2',params={'serviceKey':key,'resultType':'json','numOfRows':1000,'pageNo':page,'basDt':day},timeout=25)
+                    r.raise_for_status()
+                    try:
+                        response=r.json()['response']
+                    except (ValueError, KeyError):
+                        import xml.etree.ElementTree as ET
+                        try:
+                            root=ET.fromstring(r.content)
+                            status=root.findtext('.//returnReasonCode') or root.findtext('.//resultCode') or 'unknown'
+                            status=status if status.isalnum() and len(status)<20 else 'unknown'
+                        except ET.ParseError:
+                            status='non-JSON'
+                        raise ValueError('API 응답 형식 오류 / 코드 '+status) from None
+                    if str(response['header']['resultCode'])!='00': raise ValueError('API 응답 코드 '+str(response['header']['resultCode']))
+                    body=response['body']
+                    total=int(body['totalCount'])
+                    if not total: break
+                    items=body['items']['item']
+                    all_items.extend(items if isinstance(items,list) else [items])
+                    if len(all_items)>=total: break
+                    page+=1
+                    if page>20: raise ValueError('API 페이지 제한')
+                if all_items:
+                    try:
+                        parsed=parse(pd.DataFrame(all_items))
+                        try:
+                            pd.DataFrame([(t[:-3],n,'KOSPI' if t.endswith('.KS') else 'KOSDAQ') for t,n in parsed],columns=['Code','Name','Market']).to_csv(Path(__file__).resolve().parent/'krx_tickers.csv',index=False)
+                        except OSError: pass
+                        return parsed, '공공데이터 API '+day
+                    except ValueError as e:
+                        errors.append(day+' '+str(e))
+            errors.append('최근 10일 유효 목록 없음')
+        except requests.HTTPError as e:
+            errors.append('공공데이터 API HTTP '+str(e.response.status_code if e.response is not None else 'unknown'))
+        except ValueError as e:
+            msg=str(e)
+            errors.append('공공데이터 API: '+(msg if msg.startswith(('API 응답','API 페이지','전체 목록 검증')) and len(msg)<150 else '응답 해석 실패'))
+        except Exception as e: errors.append('공공데이터 API: '+type(e).__name__)
+    else: errors.append('공공데이터 API 키 미설정')
+    try:
+        path=Path(__file__).resolve().parent/'krx_tickers.csv'
+        return parse(pd.read_csv(path,dtype=str)), '내장 CSV (파일 기준일 확인 필요)'
+    except Exception as e: errors.append('내장 CSV: '+str(e))
+    raise ValueError(' | '.join(errors)+' — 전체 종목 CSV를 등록해 주세요.')
+
+
+ALIASES={'네이버':'035420.KS','NAVER':'035420.KS','삼성전자':'005930.KS','SAMSUNG ELECTRONICS':'005930.KS','SK하이닉스':'000660.KS','SK HYNIX':'000660.KS','마이크로소프트':'MSFT','MICROSOFT':'MSFT','애플':'AAPL','APPLE':'AAPL','엔비디아':'NVDA','NVIDIA':'NVDA','테슬라':'TSLA','TESLA':'TSLA'}
+
+def norm_name(s):
+    return ''.join(ch for ch in str(s).casefold() if ch.isalnum())
+
+@st.cache_data(ttl=900,show_spinner=False)
+def remote_search(q):
+    try:
+        return [(str(x['symbol']),str(x.get('shortname') or x.get('longname') or x['symbol'])) for x in yf.Search(q,max_results=12,news_count=0).quotes if x.get('symbol') and x.get('quoteType') in ('EQUITY','ETF')]
+    except Exception:
+        return []
+
+def search_sidebar():
+    import json
+    # URL-backed history is browser/bookmark scoped, not shared server storage.
+    if 'recent_stocks' not in st.session_state:
+        try:
+            raw=json.loads(st.query_params.get('history','[]'))
+            st.session_state.recent_stocks=[x for x in raw if isinstance(x,str) and len(x)<=32 and x.replace('.','').replace('-','').isalnum()][:100] if isinstance(raw,list) else []
+        except Exception:
+            st.session_state.recent_stocks=[]
+    names={v:k for k,v in ALIASES.items() if any('가'<=ch<='힣' for ch in k)}
+    try:
+        items,_=universe()
+        names.update(dict(items))
+    except Exception:
+        st.caption('한국 전체 목록 조회 실패: 주요 별칭 및 온라인 검색 사용')
+    query=st.text_input('종목명 / 티커 검색 (한글·영어)',placeholder='네이버, NAVER, 035420, Apple',key='stock_query')
+    q=norm_name(query)
+    if q:
+        matches=[t for t,n in names.items() if q in norm_name(n) or q in norm_name(t)]
+        matches=[v for k,v in ALIASES.items() if q in norm_name(k)]+matches
+        for t,n in remote_search(query.strip()):
+            names.setdefault(t,n)
+            matches.append(t)
+        if query.strip().isascii() and query.strip().replace('.','').replace('-','').isalnum() and not query.strip().isdigit():
+            matches.append(query.strip().upper())
+        options=list(dict.fromkeys(matches))[:100]
+    else:
+        options=list(dict.fromkeys(st.session_state.recent_stocks+['MSFT','035420.KS','005930.KS','AAPL']))
+    selected=st.selectbox('검색 결과 선택',options,index=None,format_func=lambda t:f'{names.get(t,t)} ({t})',key='stock_match_'+q) if options else None
+    if q and not options: st.caption('검색 결과 없음. 종목명 또는 티커를 확인하세요.')
+    if 'active_stock' not in st.session_state:
+        st.session_state.active_stock=st.session_state.recent_stocks[0] if st.session_state.recent_stocks else 'MSFT'
+    if st.button('선택 종목 분석',disabled=selected is None,key='stock_apply') and selected:
+        st.session_state.active_stock=selected
+    with st.expander('최근 분석 기록 (최대 100개)'):
+        recent=st.session_state.recent_stocks
+        chosen=st.selectbox('기록에서 선택',recent,index=None,format_func=lambda t:f'{names.get(t,t)} ({t})',key='history_pick') if recent else None
+        if st.button('기록 종목 다시 분석',disabled=chosen is None,key='history_apply') and chosen:
+            st.session_state.active_stock=chosen
+        st.caption('현재 브라우저 주소에 기록을 보존합니다. 주소를 북마크하면 재접속 시 복원할 수 있습니다. 다른 기기에는 자동 동기화되지 않습니다.')
+        if st.button('기록 지우기',key='history_clear'):
+            st.session_state.recent_stocks=[]
+            st.session_state['skip_history_once']=True
+            if 'history' in st.query_params: del st.query_params['history']
+    return st.session_state.active_stock,names
+
+def remember_stock(ticker):
+    import json
+    if st.session_state.pop('skip_history_once',False): return
+    recent=st.session_state.recent_stocks
+    if not recent or recent[0]!=ticker:
+        recent=[ticker]+[t for t in recent if t!=ticker]
+        st.session_state.recent_stocks=recent[:100]
+        st.query_params['history']=json.dumps(recent[:100],separators=(',',':'))
+
 with st.sidebar:
     st.header('분석 설정')
-    ticker=st.text_input('티커 (예: AAPL, MSFT, 005930.KS)','MSFT').strip().upper()
+    ticker,stock_names=search_sidebar()
     validity=st.number_input('신호 유효기간 (거래일)',min_value=1,max_value=20,value=5)
     hold=st.number_input('보유기간 (거래일)',min_value=1,max_value=120,value=20)
     fee=st.number_input('편도 거래비용 (bps)',min_value=0,max_value=100,value=10,help='10bps = 0.1%; 매수와 매도 각각 반영')
@@ -130,7 +274,8 @@ except Exception as exc:
     st.info('무료 데이터 공급원의 요청 제한일 수 있습니다. 잠시 후 새로고침하거나 다른 종목을 확인해 보세요.')
     st.stop()
 
-st.subheader(f"{info.get('shortName') or ticker} ({ticker})")
+remember_stock(ticker)
+st.subheader(f"{stock_names.get(ticker) or info.get('shortName') or ticker} ({ticker})")
 st.caption(f'마지막 데이터 날짜: {d.index[-1].date()} · 실제 거래 권유가 아닌 연구용 신호')
 last=d.iloc[-1]
 labels=[('스토캐스틱',bool(ss.iloc[-1]),f"%K {fmt(last.K)} / %D {fmt(last.D)}",f'최근 {validity}거래일 내 과매도 상향교차',last_event_date(d.stoch_event)),
@@ -231,81 +376,6 @@ with t5:
 with t6:
     render_exit_lab()
 
-@st.cache_data(ttl=3600)
-def universe():
-    import requests
-    from pathlib import Path
-    from datetime import date, timedelta
-    errors=[]
-    def parse(t):
-        t=t.rename(columns={'srtnCd':'Code','itmsNm':'Name','mrktCtg':'Market'})
-        rows={}
-        for v in t.itertuples():
-            code=str(v.Code).strip().upper()
-            if len(code)==7 and code.startswith('A'): code=code[1:]
-            code=code.zfill(6)
-            market=str(v.Market).strip().upper()
-            market={'유가증권':'KOSPI','유가증권시장':'KOSPI','코스피':'KOSPI','코스피시장':'KOSPI','코스닥':'KOSDAQ','코스닥시장':'KOSDAQ'}.get(market,market)
-            if len(code)==6 and code.isdigit() and market in ('KOSPI','KOSDAQ'):
-                rows[code+('.KS' if market=='KOSPI' else '.KQ')]=str(v.Name)
-        if len(rows)<1500 or not any(k.endswith('.KS') for k in rows) or not any(k.endswith('.KQ') for k in rows):
-            raise ValueError('전체 목록 검증 실패: '+str(len(rows))+' / 원본 '+str(len(t))+' / 시장 '+repr(t['Market'].astype(str).value_counts().head(8).to_dict())+' / 코드 예시 '+repr(t['Code'].astype(str).head(5).tolist()))
-        return list(rows.items())
-    try:
-        key=st.secrets.get('DATA_GO_KR_KEY','')
-    except Exception:
-        key=''
-    if key:
-        try:
-            for offset in range(10):
-                day=(date.today()-timedelta(days=offset)).strftime('%Y%m%d')
-                all_items=[]
-                page=1
-                while True:
-                    r=requests.get('https://apis.data.go.kr/1160100/GetKrxListedInfoService_V2/getItemInfo_V2',params={'serviceKey':key,'resultType':'json','numOfRows':1000,'pageNo':page,'basDt':day},timeout=25)
-                    r.raise_for_status()
-                    try:
-                        response=r.json()['response']
-                    except (ValueError, KeyError):
-                        import xml.etree.ElementTree as ET
-                        try:
-                            root=ET.fromstring(r.content)
-                            status=root.findtext('.//returnReasonCode') or root.findtext('.//resultCode') or 'unknown'
-                            status=status if status.isalnum() and len(status)<20 else 'unknown'
-                        except ET.ParseError:
-                            status='non-JSON'
-                        raise ValueError('API 응답 형식 오류 / 코드 '+status) from None
-                    if str(response['header']['resultCode'])!='00': raise ValueError('API 응답 코드 '+str(response['header']['resultCode']))
-                    body=response['body']
-                    total=int(body['totalCount'])
-                    if not total: break
-                    items=body['items']['item']
-                    all_items.extend(items if isinstance(items,list) else [items])
-                    if len(all_items)>=total: break
-                    page+=1
-                    if page>20: raise ValueError('API 페이지 제한')
-                if all_items:
-                    try:
-                        parsed=parse(pd.DataFrame(all_items))
-                        try:
-                            pd.DataFrame([(t[:-3],n,'KOSPI' if t.endswith('.KS') else 'KOSDAQ') for t,n in parsed],columns=['Code','Name','Market']).to_csv(Path(__file__).resolve().parent/'krx_tickers.csv',index=False)
-                        except OSError: pass
-                        return parsed, '공공데이터 API '+day
-                    except ValueError as e:
-                        errors.append(day+' '+str(e))
-            errors.append('최근 10일 유효 목록 없음')
-        except requests.HTTPError as e:
-            errors.append('공공데이터 API HTTP '+str(e.response.status_code if e.response is not None else 'unknown'))
-        except ValueError as e:
-            msg=str(e)
-            errors.append('공공데이터 API: '+(msg if msg.startswith(('API 응답','API 페이지','전체 목록 검증')) and len(msg)<150 else '응답 해석 실패'))
-        except Exception as e: errors.append('공공데이터 API: '+type(e).__name__)
-    else: errors.append('공공데이터 API 키 미설정')
-    try:
-        path=Path(__file__).resolve().parent/'krx_tickers.csv'
-        return parse(pd.read_csv(path,dtype=str)), '내장 CSV (파일 기준일 확인 필요)'
-    except Exception as e: errors.append('내장 CSV: '+str(e))
-    raise ValueError(' | '.join(errors)+' — 전체 종목 CSV를 등록해 주세요.')
 
 def values(d):
     out={}
@@ -506,7 +576,7 @@ def render_quality():
         st.dataframe(m); st.dataframe(f)
         st.download_button('전체 종목 CSV 백업',b.to_csv(index=False).encode('utf-8-sig'),'krx_tickers.csv')
     st.warning('영업마진 TTM은 연간 영업이익의 대용 지표입니다. 관리종목/우선주 명칭 필터는 불완전하며 공식 지정 정보는 미연동입니다. 점수는 임시 기준입니다.')
-    st.subheader(f'선택 종목 {ticker} A/B/C 기술적 10년 백테스트')
+    st.subheader(f'선택 종목 {stock_names.get(ticker,ticker)} ({ticker}) A/B/C 기술적 10년 백테스트')
     st.caption('현재 재무조건을 과거에 적용하지 않습니다. 완료 주·월봉, 다음 시가 진입, 편도 비용 적용. 단일 종목 연구이며 시장 전체 검증 아님.')
     if st.button('전략별 백테스트',key='qback'):
         backtest_data=indicators(hist,oversold,adx_level)
