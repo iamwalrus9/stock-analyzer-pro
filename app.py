@@ -9,7 +9,7 @@ from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v8 · 공식 API V2')
+st.caption('배포 확인: v9 · API 상세 진단')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -243,6 +243,7 @@ def universe():
         for v in t.itertuples():
             code=str(v.Code).strip().zfill(6)
             market=str(v.Market).strip().upper()
+            market={'유가증권':'KOSPI','코스피':'KOSPI','코스닥':'KOSDAQ'}.get(market,market)
             if len(code)==6 and code.isdigit() and market in ('KOSPI','KOSDAQ'):
                 rows[code+('.KS' if market=='KOSPI' else '.KQ')]=str(v.Name)
         if len(rows)<1500 or not any(k.endswith('.KS') for k in rows) or not any(k.endswith('.KQ') for k in rows):
@@ -261,7 +262,17 @@ def universe():
                 while True:
                     r=requests.get('https://apis.data.go.kr/1160100/GetKrxListedInfoService_V2/getItemInfo_V2',params={'serviceKey':key,'resultType':'json','numOfRows':1000,'pageNo':page,'basDt':day},timeout=25)
                     r.raise_for_status()
-                    response=r.json()['response']
+                    try:
+                        response=r.json()['response']
+                    except (ValueError, KeyError):
+                        import xml.etree.ElementTree as ET
+                        try:
+                            root=ET.fromstring(r.content)
+                            status=root.findtext('.//returnReasonCode') or root.findtext('.//resultCode') or 'unknown'
+                            status=status if status.isalnum() and len(status)<20 else 'unknown'
+                        except ET.ParseError:
+                            status='non-JSON'
+                        raise ValueError('API 응답 형식 오류 / 코드 '+status) from None
                     if str(response['header']['resultCode'])!='00': raise ValueError('API 응답 코드 '+str(response['header']['resultCode']))
                     body=response['body']
                     total=int(body['totalCount'])
@@ -271,9 +282,16 @@ def universe():
                     if len(all_items)>=total: break
                     page+=1
                     if page>20: raise ValueError('API 페이지 제한')
-                if all_items: return parse(pd.DataFrame(all_items)), '공공데이터 API '+day
+                if all_items:
+                    try: return parse(pd.DataFrame(all_items)), '공공데이터 API '+day
+                    except ValueError as e:
+                        errors.append(day+' '+str(e))
+            errors.append('최근 10일 유효 목록 없음')
         except requests.HTTPError as e:
             errors.append('공공데이터 API HTTP '+str(e.response.status_code if e.response is not None else 'unknown'))
+        except ValueError as e:
+            msg=str(e)
+            errors.append('공공데이터 API: '+(msg if msg.startswith(('API 응답','API 페이지','전체 목록 검증')) and len(msg)<150 else '응답 해석 실패'))
         except Exception as e: errors.append('공공데이터 API: '+type(e).__name__)
     else: errors.append('공공데이터 API 키 미설정')
     try:
@@ -306,7 +324,7 @@ def batch(tickers):
 
 def render_multi():
     st.subheader('일·주·월봉 9중 스토캐스틱 과매도')
-    st.caption('검색 엔진 v8 · 공식 API V2')
+    st.caption('검색 엔진 v9 · API 상세 진단')
     st.caption('Slow %K 단순이동평균 방식 (5,3,3), (10,5,5), (20,10,10). 진행 중인 일·주·월봉 포함. 증권사 계산 방식과 차이가 있을 수 있습니다.')
     market=st.selectbox('시장',['전체','코스피','코스닥'],key='multi_market')
     threshold=st.slider('과매도 기준',5,40,20,key='multi_threshold')
@@ -366,8 +384,8 @@ def render_multi():
                 except Exception:
                     failed.append(t)
             progress.progress(min(1,(i+len(chunk))/len(items)))
-        st.session_state['multi_result_v8']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
-    if 'multi_result_v8' in st.session_state:
+        st.session_state['multi_result_v9']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
+    if 'multi_result_v9' in st.session_state:
         df,failed,total,used,used_market=st.session_state['multi_result']
         st.caption(f'{used_market} · 기준 {used} · 전체 {total} / 계산 성공 {len(df)} / 실패 {len(failed)}')
         if failed:
