@@ -9,7 +9,7 @@ from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v12 · 우량주 전략')
+st.caption('배포 확인: v12.1 · 백테스트 오류 수정')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -506,14 +506,15 @@ def render_quality():
         st.dataframe(m); st.dataframe(f)
         st.download_button('전체 종목 CSV 백업',b.to_csv(index=False).encode('utf-8-sig'),'krx_tickers.csv')
     st.warning('영업마진 TTM은 연간 영업이익의 대용 지표입니다. 관리종목/우선주 명칭 필터는 불완전하며 공식 지정 정보는 미연동입니다. 점수는 임시 기준입니다.')
-    st.subheader('선택 종목 A/B/C 기술적 10년 백테스트')
+    st.subheader(f'선택 종목 {ticker} A/B/C 기술적 10년 백테스트')
     st.caption('현재 재무조건을 과거에 적용하지 않습니다. 완료 주·월봉, 다음 시가 진입, 편도 비용 적용. 단일 종목 연구이며 시장 전체 검증 아님.')
     if st.button('전략별 백테스트',key='qback'):
-        sig=strategy_signals(hist)
+        backtest_data=indicators(hist,oversold,adx_level)
+        sig=strategy_signals(backtest_data)
         out=[]
         for mode in ['A','B','C']:
             for h in [21,63,126,252]:
-                tr,eq=run_backtest(d,sig[mode],h,fee)
+                tr,eq=run_backtest(backtest_data,sig[mode],h,fee)
                 out.append({'전략':mode,'보유 거래일':h,'거래수':len(tr),'승률':(tr['수익률(%)']>0).mean()*100 if len(tr) else None,'평균 수익률':tr['수익률(%)'].mean() if len(tr) else None,'MDD':mdd(eq),'누적 수익률':(eq.iloc[-1]-1)*100})
         st.dataframe(pd.DataFrame(out))
 
