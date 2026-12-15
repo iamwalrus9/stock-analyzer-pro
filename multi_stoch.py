@@ -66,24 +66,44 @@ def values(d):
 
 @st.cache_data(ttl=3600,show_spinner=False)
 def batch(tickers):
-    return yf.download(list(tickers),period='4y',auto_adjust=True,group_by='ticker',threads=4,progress=False)
+    return yf.download(list(tickers),period='4y',auto_adjust=True,group_by='ticker',threads=4,progress=False,timeout=20)
 
 def render_multi():
     st.subheader('일·주·월봉 9중 스토캐스틱 과매도')
-    st.caption('검색 엔진 v4 · 네이버 금융 목록 대체 지원')
+    st.caption('검색 엔진 v5 · CSV 직접 등록 지원')
     st.caption('Slow %K 단순이동평균 방식 (5,3,3), (10,5,5), (20,10,10). 진행 중인 일·주·월봉 포함. 증권사 계산 방식과 차이가 있을 수 있습니다.')
     market=st.selectbox('시장',['전체','코스피','코스닥'],key='multi_market')
     threshold=st.slider('과매도 기준',5,40,20,key='multi_threshold')
     minimum=st.selectbox('최소 충족 개수',[9,8,7],key='multi_min')
+    uploaded=st.file_uploader('전체 종목 CSV (선택: 종목코드, 회사명, 시장구분)',type=['csv'],key='multi_csv')
     if st.button('전 종목 검색',key='multi_run'):
         try:
-            items,source=universe()
+            if uploaded is not None:
+                import io
+                raw=uploaded.getvalue()
+                try: table=pd.read_csv(io.BytesIO(raw),dtype=str,encoding='utf-8-sig')
+                except UnicodeDecodeError: table=pd.read_csv(io.BytesIO(raw),dtype=str,encoding='cp949')
+                table=table.rename(columns={'종목코드':'Code','단축코드':'Code','회사명':'Name','종목명':'Name','한글 종목약명':'Name','시장구분':'Market','시장':'Market'})
+                items=[]
+                for v in table.itertuples():
+                    m=str(v.Market).strip().upper()
+                    code=str(v.Code).strip().zfill(6)
+                    if len(code)==6 and code.isdigit() and m in ('KOSPI','KOSDAQ','코스피','코스닥','유가증권'):
+                        items.append((code+('.KQ' if m in ('KOSDAQ','코스닥') else '.KS'),str(v.Name)))
+                items=list(dict.fromkeys(items))
+                if not items: raise ValueError('CSV에서 유효한 종목을 찾지 못했습니다.')
+                source='사용자 CSV 목록'
+            else:
+                items,source=universe()
             if '실패' in source: st.warning('전체 시장 목록 조회 실패. 기존 주요 50종목만 검색합니다.')
             st.info(source)
         except Exception as e:
             st.error(f'대체 종목 목록 조회 실패: {e}')
             return
         items=[(t,n) for t,n in items if market=='전체' or t.endswith('.KS' if market=='코스피' else '.KQ')]
+        if not items:
+            st.error('선택한 시장에 종목이 없습니다.')
+            return
         results=[]; failed=[]; progress=st.progress(0)
         for i in range(0,len(items),40):
             chunk=items[i:i+40]
