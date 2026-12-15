@@ -2,15 +2,25 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import requests
+import time
 import zipfile
 import io
 import xml.etree.ElementTree as ET
 import yfinance as yf
 import plotly.graph_objects as go
 
+def dart_get(url, params, stage):
+    for attempt in range(3):
+        try:
+            return requests.get(url, params=params, timeout=(12, 60))
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            if attempt == 2:
+                raise ValueError(f'DART 연결 실패: {stage} / {type(e).__name__} / 3회 시도') from None
+            time.sleep(2 ** attempt)
+
 @st.cache_data(ttl=86400, show_spinner=False)
 def corp_map():
-    r=requests.get('https://opendart.fss.or.kr/api/corpCode.xml',params={'crtfc_key':st.secrets['DART_API_KEY']},timeout=30)
+    r=dart_get('https://opendart.fss.or.kr/api/corpCode.xml',{'crtfc_key':st.secrets['DART_API_KEY']},'기업코드 ZIP')
     if not r.ok: raise ValueError(f'DART 기업목록 HTTP {r.status_code}')
     if not zipfile.is_zipfile(io.BytesIO(r.content)):
         root=ET.fromstring(r.content)
@@ -20,6 +30,7 @@ def corp_map():
     return {x.findtext('stock_code','').strip():x.findtext('corp_code') for x in root.findall('list') if x.findtext('stock_code','').strip()}
 
 def annual_kr(ticker, progress):
+    progress.progress(0, text='DART 기업코드 연결 중 (최대 3회 시도)')
     corp=corp_map().get(ticker.split('.')[0])
     if not corp: raise ValueError('DART 기업코드 없음')
     rows=[]
@@ -28,7 +39,7 @@ def annual_kr(ticker, progress):
     for i,year in enumerate(years):
         progress.progress(i/len(years), text=f'{year}년 재무 조회 중 ({i+1}/{len(years)})')
         for fs in ['CFS','OFS']:
-            r=requests.get('https://opendart.fss.or.kr/api/fnlttSinglAcntAll.json',params={'crtfc_key':st.secrets['DART_API_KEY'],'corp_code':corp,'bsns_year':year,'reprt_code':'11011','fs_div':fs},timeout=25)
+            r=dart_get('https://opendart.fss.or.kr/api/fnlttSinglAcntAll.json',{'crtfc_key':st.secrets['DART_API_KEY'],'corp_code':corp,'bsns_year':year,'reprt_code':'11011','fs_div':fs},f'{year}년 {fs}')
             if not r.ok: raise ValueError(f'DART 응답 코드 HTTP {r.status_code}')
             j=r.json()
             diagnostics.append({'year':year,'scope':fs,'status':j.get('status')})
@@ -99,4 +110,4 @@ def render_value(ticker,info):
         st.download_button('연간 재무 CSV',f.to_csv(index=False).encode('utf-8-sig'),'financials.csv')
         st.warning('역사적 PER/PBR 밴드, 적정주가 및 종합점수는 공시시점·주식수·주식분할 검증 후 추가합니다. 현재 배수를 과거에 적용하지 않습니다.')
     except Exception as e:
-        st.error('재무 조회 실패: '+(str(e) if isinstance(e,ValueError) and str(e).startswith(('DART 응답 코드','DART 기업코드','DART 인증키','DART 기업목록')) else type(e).__name__))
+        st.error('재무 조회 실패: '+(str(e) if isinstance(e,ValueError) and str(e).startswith(('DART 응답 코드','DART 기업코드','DART 인증키','DART 기업목록','DART 연결 실패')) else type(e).__name__))
