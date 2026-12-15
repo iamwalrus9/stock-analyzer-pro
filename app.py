@@ -9,7 +9,7 @@ from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v6 · 검색 엔진 통합')
+st.caption('배포 확인: v7 · API/CSV/분할 검색')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -234,46 +234,51 @@ with t6:
 @st.cache_data(ttl=3600)
 def universe():
     import requests
-    from io import StringIO
+    from pathlib import Path
+    from datetime import date, timedelta
     errors=[]
-    for url in ['https://raw.githubusercontent.com/FinanceData/marcap/master/data/krx.csv']:
-        try:
-            r=requests.get(url,timeout=20)
-            r.raise_for_status()
-            t=pd.read_csv(StringIO(r.content.decode('utf-8-sig')),dtype=str)
-            rows=[(str(v.Code).zfill(6)+('.KS' if v.Market=='KOSPI' else '.KQ'),v.Name) for v in t.itertuples() if v.Market in ('KOSPI','KOSDAQ')]
-            if len(rows)>1500: return rows,'공개 종목 목록 (최신성 미검증)'
-        except Exception as e: errors.append(str(e))
-    for listing in ['KRX','KRX-DESC']:
-        try:
-            import FinanceDataReader as fdr
-            t=fdr.StockListing(listing)
-            rows=[(str(v.Code).zfill(6)+('.KS' if v.Market=='KOSPI' else '.KQ'),v.Name) for v in t.itertuples() if v.Market in ('KOSPI','KOSDAQ')]
-            if len(rows)>1500: return rows,'FinanceDataReader '+listing
-        except Exception as e: errors.append(str(e))
+    def parse(t):
+        t=t.rename(columns={'srtnCd':'Code','itmsNm':'Name','mrktCtg':'Market'})
+        rows={}
+        for v in t.itertuples():
+            code=str(v.Code).strip().zfill(6)
+            market=str(v.Market).strip().upper()
+            if len(code)==6 and code.isdigit() and market in ('KOSPI','KOSDAQ'):
+                rows[code+('.KS' if market=='KOSPI' else '.KQ')]=str(v.Name)
+        if len(rows)<1500 or not any(k.endswith('.KS') for k in rows) or not any(k.endswith('.KQ') for k in rows):
+            raise ValueError('전체 목록 검증 실패: '+str(len(rows)))
+        return list(rows.items())
     try:
-        rows=[]
-        for market,suffix in [('0','.KS'),('1','.KQ')]:
-            for page in range(1,100):
-                resp=requests.get('https://finance.naver.com/sise/sise_market_sum.naver',params={'sosok':market,'page':page},headers={'User-Agent':'Mozilla/5.0'},timeout=15)
-                resp.raise_for_status()
-                from bs4 import BeautifulSoup
-                soup=BeautifulSoup(resp.content,'html.parser',from_encoding='euc-kr')
-                links=soup.select('table.type_2 a.tltle')
-                if not links: break
-                from urllib.parse import urlparse,parse_qs
-                new=[]
-                for a in links:
-                    code=parse_qs(urlparse(a.get('href','')).query).get('code',[''])[0]
-                    if len(code)==6 and code.isdigit(): new.append((code+suffix,a.get_text(strip=True)))
-                if not new or all(x in rows for x in new): break
-                rows.extend(new)
-        rows=list(dict.fromkeys(rows))
-        if len(rows)>1500: return rows,'네이버 금융 시장 목록 (우선주 등 포함 가능)'
-        errors.append(f'네이버 목록 {len(rows)}개: 불완전')
-    except Exception as e: errors.append(str(e))
-    from scanner import KR, KR_NAMES_KO
-    raise ValueError('전체 목록 조회 실패: '+' | '.join(errors)+' — CSV를 등록해 주세요.')
+        key=st.secrets.get('DATA_GO_KR_KEY','')
+    except Exception:
+        key=''
+    if key:
+        try:
+            for offset in range(10):
+                day=(date.today()-timedelta(days=offset)).strftime('%Y%m%d')
+                all_items=[]
+                page=1
+                while True:
+                    r=requests.get('https://apis.data.go.kr/1160100/service/GetKrxListedInfoService/getItemInfo',params={'serviceKey':key,'resultType':'json','numOfRows':1000,'pageNo':page,'basDt':day},timeout=25)
+                    r.raise_for_status()
+                    response=r.json()['response']
+                    if str(response['header']['resultCode'])!='00': raise ValueError('API 응답 코드 '+str(response['header']['resultCode']))
+                    body=response['body']
+                    total=int(body['totalCount'])
+                    if not total: break
+                    items=body['items']['item']
+                    all_items.extend(items if isinstance(items,list) else [items])
+                    if len(all_items)>=total: break
+                    page+=1
+                    if page>20: raise ValueError('API 페이지 제한')
+                if all_items: return parse(pd.DataFrame(all_items)), '공공데이터 API '+day
+        except Exception as e: errors.append('공공데이터 API: '+type(e).__name__)
+    else: errors.append('공공데이터 API 키 미설정')
+    try:
+        path=Path(__file__).resolve().parent/'krx_tickers.csv'
+        return parse(pd.read_csv(path,dtype=str)), '내장 CSV (파일 기준일 확인 필요)'
+    except Exception as e: errors.append('내장 CSV: '+str(e))
+    raise ValueError(' | '.join(errors)+' — 전체 종목 CSV를 등록해 주세요.')
 
 def values(d):
     out={}
@@ -295,11 +300,11 @@ def values(d):
 
 @st.cache_data(ttl=3600,show_spinner=False)
 def batch(tickers):
-    return yf.download(list(tickers),period='4y',auto_adjust=True,group_by='ticker',threads=4,progress=False,timeout=20)
+    return yf.download(list(tickers),period='4y',auto_adjust=True,group_by='ticker',threads=2,progress=False,timeout=20)
 
 def render_multi():
     st.subheader('일·주·월봉 9중 스토캐스틱 과매도')
-    st.caption('검색 엔진 v6 · 메인 파일 통합')
+    st.caption('검색 엔진 v7 · API/CSV/분할 검색')
     st.caption('Slow %K 단순이동평균 방식 (5,3,3), (10,5,5), (20,10,10). 진행 중인 일·주·월봉 포함. 증권사 계산 방식과 차이가 있을 수 있습니다.')
     market=st.selectbox('시장',['전체','코스피','코스닥'],key='multi_market')
     threshold=st.slider('과매도 기준',5,40,20,key='multi_threshold')
@@ -334,10 +339,15 @@ def render_multi():
             st.error('선택한 시장에 종목이 없습니다.')
             return
         results=[]; failed=[]; progress=st.progress(0)
-        for i in range(0,len(items),40):
-            chunk=items[i:i+40]
+        import time
+        for i in range(0,len(items),50):
+            chunk=items[i:i+50]
+            if i: time.sleep(2)
             try:
                 data=batch(tuple(t for t,n in chunk))
+                if data.empty:
+                    time.sleep(5)
+                    data=yf.download([t for t,n in chunk],period='4y',auto_adjust=True,group_by='ticker',threads=2,progress=False,timeout=20)
             except Exception:
                 failed.extend(t for t,n in chunk)
                 progress.progress(min(1,(i+len(chunk))/len(items)))
@@ -354,8 +364,8 @@ def render_multi():
                 except Exception:
                     failed.append(t)
             progress.progress(min(1,(i+len(chunk))/len(items)))
-        st.session_state['multi_result_v6']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
-    if 'multi_result_v6' in st.session_state:
+        st.session_state['multi_result_v7']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
+    if 'multi_result_v7' in st.session_state:
         df,failed,total,used,used_market=st.session_state['multi_result']
         st.caption(f'{used_market} · 기준 {used} · 전체 {total} / 계산 성공 {len(df)} / 실패 {len(failed)}')
         if failed:
