@@ -9,7 +9,7 @@ from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v9 · API 상세 진단')
+st.caption('배포 확인: v10 · 종목코드 정규화')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -241,13 +241,15 @@ def universe():
         t=t.rename(columns={'srtnCd':'Code','itmsNm':'Name','mrktCtg':'Market'})
         rows={}
         for v in t.itertuples():
-            code=str(v.Code).strip().zfill(6)
+            code=str(v.Code).strip().upper()
+            if len(code)==7 and code.startswith('A'): code=code[1:]
+            code=code.zfill(6)
             market=str(v.Market).strip().upper()
-            market={'유가증권':'KOSPI','코스피':'KOSPI','코스닥':'KOSDAQ'}.get(market,market)
+            market={'유가증권':'KOSPI','유가증권시장':'KOSPI','코스피':'KOSPI','코스피시장':'KOSPI','코스닥':'KOSDAQ','코스닥시장':'KOSDAQ'}.get(market,market)
             if len(code)==6 and code.isdigit() and market in ('KOSPI','KOSDAQ'):
                 rows[code+('.KS' if market=='KOSPI' else '.KQ')]=str(v.Name)
         if len(rows)<1500 or not any(k.endswith('.KS') for k in rows) or not any(k.endswith('.KQ') for k in rows):
-            raise ValueError('전체 목록 검증 실패: '+str(len(rows)))
+            raise ValueError('전체 목록 검증 실패: '+str(len(rows))+' / 원본 '+str(len(t))+' / 시장 '+repr(t['Market'].astype(str).value_counts().head(8).to_dict())+' / 코드 예시 '+repr(t['Code'].astype(str).head(5).tolist()))
         return list(rows.items())
     try:
         key=st.secrets.get('DATA_GO_KR_KEY','')
@@ -324,7 +326,7 @@ def batch(tickers):
 
 def render_multi():
     st.subheader('일·주·월봉 9중 스토캐스틱 과매도')
-    st.caption('검색 엔진 v9 · API 상세 진단')
+    st.caption('검색 엔진 v10 · 종목코드 정규화')
     st.caption('Slow %K 단순이동평균 방식 (5,3,3), (10,5,5), (20,10,10). 진행 중인 일·주·월봉 포함. 증권사 계산 방식과 차이가 있을 수 있습니다.')
     market=st.selectbox('시장',['전체','코스피','코스닥'],key='multi_market')
     threshold=st.slider('과매도 기준',5,40,20,key='multi_threshold')
@@ -384,8 +386,8 @@ def render_multi():
                 except Exception:
                     failed.append(t)
             progress.progress(min(1,(i+len(chunk))/len(items)))
-        st.session_state['multi_result_v9']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
-    if 'multi_result_v9' in st.session_state:
+        st.session_state['multi_result_v10']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
+    if 'multi_result_v10' in st.session_state:
         df,failed,total,used,used_market=st.session_state['multi_result']
         st.caption(f'{used_market} · 기준 {used} · 전체 {total} / 계산 성공 {len(df)} / 실패 {len(failed)}')
         if failed:
