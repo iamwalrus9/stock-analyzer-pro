@@ -9,7 +9,7 @@ from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v10 · 종목코드 정규화')
+st.caption('배포 확인: v11 · 검색 결과 오류 수정')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -326,7 +326,7 @@ def batch(tickers):
 
 def render_multi():
     st.subheader('일·주·월봉 9중 스토캐스틱 과매도')
-    st.caption('검색 엔진 v10 · 종목코드 정규화')
+    st.caption('검색 엔진 v11 · 검색 결과 오류 수정')
     st.caption('Slow %K 단순이동평균 방식 (5,3,3), (10,5,5), (20,10,10). 진행 중인 일·주·월봉 포함. 증권사 계산 방식과 차이가 있을 수 있습니다.')
     market=st.selectbox('시장',['전체','코스피','코스닥'],key='multi_market')
     threshold=st.slider('과매도 기준',5,40,20,key='multi_threshold')
@@ -360,10 +360,13 @@ def render_multi():
         if not items:
             st.error('선택한 시장에 종목이 없습니다.')
             return
+        st.info(f'검색 대상: {len(items):,}종목')
         results=[]; failed=[]; progress=st.progress(0)
+        status=st.empty()
         import time
         for i in range(0,len(items),50):
             chunk=items[i:i+50]
+            status.caption(f'검색 중: {i:,} / {len(items):,}종목')
             if i: time.sleep(2)
             try:
                 data=batch(tuple(t for t,n in chunk))
@@ -386,9 +389,10 @@ def render_multi():
                 except Exception:
                     failed.append(t)
             progress.progress(min(1,(i+len(chunk))/len(items)))
-        st.session_state['multi_result_v10']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
-    if 'multi_result_v10' in st.session_state:
-        df,failed,total,used,used_market=st.session_state['multi_result']
+        status.caption(f'검색 완료: {len(items):,}종목')
+        st.session_state['multi_result_v11']=(pd.DataFrame(results),failed,len(items),threshold,market+' / '+source)
+    if 'multi_result_v11' in st.session_state:
+        df,failed,total,used,used_market=st.session_state['multi_result_v11']
         st.caption(f'{used_market} · 기준 {used} · 전체 {total} / 계산 성공 {len(df)} / 실패 {len(failed)}')
         if failed:
             st.warning('조회 실패 또는 데이터 부족 종목은 제외되었습니다. 전체 시장의 완전한 결과가 아닐 수 있습니다.')
