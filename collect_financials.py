@@ -52,17 +52,17 @@ def annual_kr(ticker, progress):
             def val(ids,names=()):
                 for target in ids:
                     for x in items:
-                        if x.get('account_id')==target:
+                        if x.get('account_id') in (target, target.replace('ifrs-full_', 'ifrs_')):
                             try: return float(x['thstrm_amount'].replace(',',''))
                             except (ValueError,KeyError,AttributeError): pass
                 for x in items:
-                    if x.get('account_nm','').replace(' ','') in names:
+                    if ''.join(x.get('account_nm','').split()) in names:
                         try: return float(x['thstrm_amount'].replace(',',''))
                         except (ValueError,KeyError,AttributeError): pass
                 return np.nan
-            equity=val(['ifrs-full_EquityAttributableToOwnersOfParent'] if fs=='CFS' else ['ifrs-full_Equity'])
-            profit=val(['ifrs-full_ProfitLossAttributableToOwnersOfParent'] if fs=='CFS' else ['ifrs-full_ProfitLoss'])
-            rows.append({'year':year,'scope':fs,'revenue':val(['ifrs-full_Revenue','ifrs-full_RevenueFromContractsWithCustomers'],['매출액','영업수익']),'operating':val(['dart_OperatingIncomeLoss'],['영업이익','영업이익(손실)']),'profit':profit,'equity':equity,'liabilities':val(['ifrs-full_Liabilities']),'total_equity':val(['ifrs-full_Equity']),'eps':val(['ifrs-full_BasicEarningsLossPerShare'],['기본주당이익','기본주당이익(손실)']),'receipt':str(items[0].get('rcept_no','')) if items else ''})
+            equity=val(['ifrs-full_EquityAttributableToOwnersOfParent'], ['지배기업소유주지분','지배기업의소유주에게귀속되는자본','지배기업소유주에게귀속되는자본','지배기업소유주지분합계']) if fs=='CFS' else val(['ifrs-full_Equity'], ['자본총계'])
+            profit=val(['ifrs-full_ProfitLossAttributableToOwnersOfParent'], ['지배기업소유주지분순이익','지배기업의소유주에게귀속되는당기순이익','지배기업소유주에게귀속되는당기순이익','지배기업소유주지분당기순이익']) if fs=='CFS' else val(['ifrs-full_ProfitLoss'], ['당기순이익','당기순이익(손실)','당기순손익'])
+            rows.append({'year':year,'scope':fs,'revenue':val(['ifrs-full_Revenue','ifrs-full_RevenueFromContractsWithCustomers'],['매출액','영업수익','매출','수익(매출액)','매출수익']),'operating':val(['dart_OperatingIncomeLoss'],['영업이익','영업이익(손실)']),'profit':profit,'equity':equity,'liabilities':val(['ifrs-full_Liabilities'],['부채총계']),'total_equity':val(['ifrs-full_Equity'],['자본총계']),'eps':val(['ifrs-full_BasicEarningsLossPerShare'],['기본주당이익','기본주당이익(손실)','기본주당순이익','기본주당순이익(손실)','기본주당손익']),'receipt':str(items[0].get('rcept_no','')) if items else ''})
             break
     progress.progress(1.0, text='연간 재무 조회 완료')
     return pd.DataFrame(rows), diagnostics
@@ -92,7 +92,7 @@ if __name__ == '__main__':
             tmp=target.with_suffix('.tmp')
             f.to_csv(tmp,index=False)
             tmp.replace(target)
-            print(code,len(f),flush=True)
+            print(code,len(f), 'non-null:', f[['revenue','operating','profit','equity','liabilities','total_equity','eps']].notna().sum().to_dict(),flush=True)
         except Exception as e:
             print(code,type(e).__name__,flush=True)
             if isinstance(e,ValueError) and str(e).startswith(('DART 연결 실패','DART 응답 코드 020','DART 응답 코드 010')): raise SystemExit('DART unavailable or quota exhausted') from None
