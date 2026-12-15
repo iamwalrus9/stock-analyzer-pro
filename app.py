@@ -9,7 +9,7 @@ from exit_lab import render_exit_lab
 
 st.set_page_config(page_title='MyStockQuant', page_icon='📈', layout='wide')
 st.title('📈 MyStockQuant')
-st.caption('배포 확인: v12.2 · 한영 종목 검색 / 최근 100개')
+st.caption('배포 확인: v12.3 · 전체 목록 자동완성 / 최근 100개')
 st.caption('주식 가치평가 · 3중 기술적 신호 · 최대 10년 백테스트')
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -184,7 +184,7 @@ def universe():
     raise ValueError(' | '.join(errors)+' — 전체 종목 CSV를 등록해 주세요.')
 
 
-ALIASES={'네이버':'035420.KS','NAVER':'035420.KS','삼성전자':'005930.KS','SAMSUNG ELECTRONICS':'005930.KS','SK하이닉스':'000660.KS','SK HYNIX':'000660.KS','마이크로소프트':'MSFT','MICROSOFT':'MSFT','애플':'AAPL','APPLE':'AAPL','엔비디아':'NVDA','NVIDIA':'NVDA','테슬라':'TSLA','TESLA':'TSLA'}
+ALIASES={'조선선재':'120030.KS','CHOSUN WELDING':'120030.KS','네이버':'035420.KS','NAVER':'035420.KS','삼성전자':'005930.KS','SAMSUNG ELECTRONICS':'005930.KS','SK하이닉스':'000660.KS','SK HYNIX':'000660.KS','마이크로소프트':'MSFT','MICROSOFT':'MSFT','애플':'AAPL','APPLE':'AAPL','엔비디아':'NVDA','NVIDIA':'NVDA','테슬라':'TSLA','TESLA':'TSLA'}
 
 def norm_name(s):
     return ''.join(ch for ch in str(s).casefold() if ch.isalnum())
@@ -211,21 +211,25 @@ def search_sidebar():
         names.update(dict(items))
     except Exception:
         st.caption('한국 전체 목록 조회 실패: 주요 별칭 및 온라인 검색 사용')
-    query=st.text_input('종목명 / 티커 검색 (한글·영어)',placeholder='네이버, NAVER, 035420, Apple',key='stock_query')
-    q=norm_name(query)
-    if q:
-        matches=[t for t,n in names.items() if q in norm_name(n) or q in norm_name(t)]
-        matches=[v for k,v in ALIASES.items() if q in norm_name(k)]+matches
-        for t,n in remote_search(query.strip()):
-            names.setdefault(t,n)
-            matches.append(t)
-        if query.strip().isascii() and query.strip().replace('.','').replace('-','').isalnum() and not query.strip().isdigit():
-            matches.append(query.strip().upper())
-        options=list(dict.fromkeys(matches))[:100]
-    else:
-        options=list(dict.fromkeys(st.session_state.recent_stocks+['MSFT','035420.KS','005930.KS','AAPL']))
-    selected=st.selectbox('검색 결과 선택',options,index=None,format_func=lambda t:f'{names.get(t,t)} ({t})',key='stock_match_'+q) if options else None
-    if q and not options: st.caption('검색 결과 없음. 종목명 또는 티커를 확인하세요.')
+    english={}
+    for name,t in ALIASES.items():
+        if name.isascii(): english.setdefault(t,[]).append(name)
+    def label(t):
+        return f"{names.get(t,t)} ({t})" + (" / "+", ".join(english[t]) if t in english else "")
+    options=sorted(set(names)|set(st.session_state.recent_stocks),key=lambda t:label(t).casefold())
+    st.caption(f'자동완성 목록: {len(options):,}종목')
+    selected=st.selectbox('종목 자동완성 (한글·영어·티커)',options,index=None,format_func=label,key='stock_autocomplete_v123',placeholder='조선선재, NAVER, 120030')
+    with st.expander('목록에 없는 해외 종목 검색'):
+        query=st.text_input('영어 종목명 또는 티커',key='stock_query_remote')
+        if query.strip():
+            remote=dict(remote_search(query.strip()))
+            if query.strip().isascii() and query.strip().replace('.','').replace('-','').isalnum() and not query.strip().isdigit():
+                remote.setdefault(query.strip().upper(),query.strip().upper())
+            pick=st.selectbox('해외 검색 결과',list(remote),index=None,format_func=lambda t:f'{remote[t]} ({t})',key='remote_pick_'+norm_name(query)) if remote else None
+            if pick:
+                names.update(remote)
+                if st.button('해외 종목 분석',key='remote_apply'):
+                    st.session_state.active_stock=pick
     if 'active_stock' not in st.session_state:
         st.session_state.active_stock=st.session_state.recent_stocks[0] if st.session_state.recent_stocks else 'MSFT'
     if st.button('선택 종목 분석',disabled=selected is None,key='stock_apply') and selected:
