@@ -42,9 +42,10 @@ def features(frame, asof):
     return d[["code","asof","fy","quote_ok","fy_ok","ev_ok","reason","multiple",*FACTORS]]
 
 
-def rank(data, weights, target, min_quality, min_discount):
-    if target <= 0 or not 0 <= min_discount <= 100 or not 0 <= min_quality <= 100:
-        raise ValueError("Invalid threshold")
+def evaluate(data, weights, target):
+    """Canonical values for ranking and detail, including overvalued companies."""
+    if target <= 0:
+        raise ValueError("Invalid multiple")
     w = pd.Series(weights, dtype=float).reindex(DEFAULT_WEIGHTS)
     if not np.isfinite(w).all() or (w < 0).any() or w[FACTORS].sum() <= 0:
         raise ValueError("Set at least one quality weight")
@@ -55,6 +56,14 @@ def rank(data, weights, target, min_quality, min_discount):
         values = d[subset.index]
         used = values.notna().mul(subset).sum(axis=1)
         d[label] = (values.mul(subset).sum(axis=1) / used).where(used >= .8 * subset.sum())
+    d.loc[d.quality.isna(), "score"] = np.nan
+    return d
+
+
+def rank(data, weights, target, min_quality, min_discount):
+    if not 0 <= min_discount <= 100 or not 0 <= min_quality <= 100:
+        raise ValueError("Invalid threshold")
+    d = evaluate(data, weights, target)
     mask = (d.quality.ge(min_quality) & d.discount.gt(0) &
             d.discount.ge(min_discount - 1e-9) & d.score.notna())
     result = d.loc[mask].sort_values(["score","quality","discount","code"],

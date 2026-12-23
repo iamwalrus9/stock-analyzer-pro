@@ -7,7 +7,11 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from quality_engine import DEFAULT_WEIGHTS, score_company, weighted_score
+from quality_engine import DEFAULT_WEIGHTS
+from ranking import FACTORS, evaluate
+from refresh import current, pulse
+from screen_ui import snapshot, render
+from watchlist import favorites
 
 ROOT = Path(__file__).resolve().parent / "financial_data"
 NAMES = {"005930": ("삼성전자", "Samsung Electronics"),
@@ -24,7 +28,7 @@ def load_company(path, modified_ns):
     data = data.drop_duplicates("year", keep="last").sort_values("year")
     if data.empty:
         raise ValueError("No annual records")
-    return data, score_company(data)
+    return data
 
 
 def estimates(operating, multiple):
@@ -65,7 +69,7 @@ def main():
 
     codes = list(directory)
     code = left.selectbox(t("기업 검색", "Company", "Doanh nghiệp"), codes,
-                          index=codes.index("005930"), format_func=lambda k: f"{k} · {name(k)}")
+                          key="company", index=codes.index("005930"), format_func=lambda k: f"{k} · {name(k)}")
     st.caption(f"KIND + Nasdaq Trader · {len(codes):,} · {markets.listing_date()}")
     mode = st.radio(t("화면","View","Trang"), [0,1], horizontal=True, label_visibility="collapsed",
                     format_func=lambda x: [t("기업 분석","Company analysis","Phân tích"),
@@ -85,23 +89,53 @@ def main():
             st.session_state.setdefault(key, DEFAULT_WEIGHTS[key])
             weights[key] = st.slider(label, 0, 100, key=key)
 
+    favorites(t, code, name(code), mode == 0)
+    universe, failures, window = current(snapshot())
+    pulse(window)
+    stamps = " · ".join(f"{m} {rows['asof'].iloc[0]}" for m,rows in universe.groupby("market"))
+    st.caption(t("TradingView 전 종목 · 15분 자동 갱신", "TradingView markets · every 15 min",
+                 "TradingView · mỗi 15 phút") + f" · {stamps} UTC")
+    if failures:
+        st.warning(", ".join(failures) + " · " + t("조회 실패로 저장 자료 표시",
+                    "Refresh failed, showing saved data", "Lỗi cập nhật, dùng dữ liệu đã lưu"))
     if mode:
-        from screen_ui import render
-        render(t, labels, weights, multiple)
+        render(t, labels, weights, multiple, universe)
         return
-    dashboard(code, escape(name(code)), markets.yahoo_symbol(code, directory[code][1]), t,
+    if not sum(weights[k] for k in FACTORS):
+        st.warning(t("품질 가중치를 설정하세요","Set a quality weight","Chọn trọng số chất lượng"))
+        reviewed = pd.DataFrame()
+    else:
+        reviewed = evaluate(universe[universe.code == code], weights, multiple)
+    row = None if reviewed.empty else reviewed.iloc[0]
+    def fmt(field, suffix=""):
+        return "—" if row is None or pd.isna(row[field]) else f"{row[field]:.2f}{suffix}"
+    st.markdown(f"""<div class="hero"><section><small>{code}</small>
+    <strong>{escape(name(code))}</strong></section>
+    <div><small>{t("종합 점수","Score","Điểm")}</small><strong>{fmt("score")}</strong></div>
+    <div><small>{t("품질","Quality","Chất lượng")}</small><strong>{fmt("quality")}</strong></div>
+    <div><small>{t("할인율","Discount","Chiết khấu")}</small><strong>{fmt("discount","%")}</strong></div></div>""",
+                unsafe_allow_html=True)
+    if row is None or pd.isna(row.score):
+        st.caption(t("평가 조건 또는 데이터 충족률 미달", "Insufficient coverage or ineligible instrument",
+                     "Thiếu dữ liệu hoặc không đủ điều kiện"))
+    else:
+        st.caption(f"FY {int(row.fy)} · EV / {t('영업이익','operating income','LN hoạt động')} "
+                   + fmt("multiple","×") + " · " + t("랭킹과 동일 기준", "Same basis as ranking",
+                                                   "Cùng cơ sở với bảng xếp hạng"))
+    scores = {k: np.nan if row is None else row[k] for k in DEFAULT_WEIGHTS}
+    dashboard(code, scores, markets.yahoo_symbol(code, directory[code][1]), t,
               labels, weights, multiple)
 
 
 @st.fragment(run_every=60)
-def dashboard(code, title, symbol, t, labels, weights, multiple):
+def dashboard(code, scores, symbol, t, labels, weights, multiple):
     kr = "." in symbol
     currency = "KRW" if kr else "USD"
     divisor = UNIT if kr else 1e6
     unit = t("억 원", "100M KRW", "100 triệu KRW") if kr else t("백만 달러", "M USD", "triệu USD")
     from ranking import NON_EQUITY
     import re
-    other = not kr and re.search(NON_EQUITY, title, re.I)
+    other = not kr and re.search(NON_EQUITY, markets.listings()[code][0], re.I)
     price_col, ev_col = st.columns(2)
     try:
         try:
@@ -149,7 +183,7 @@ def dashboard(code, title, symbol, t, labels, weights, multiple):
     source_fy = "OpenDART" if local else "Yahoo Finance"
     try:
         if local:
-            data, scores = load_company(path, path.stat().st_mtime_ns)
+            data = load_company(path, path.stat().st_mtime_ns)
         else:
             try:
                 data = markets.annual(symbol, currency)
@@ -161,7 +195,6 @@ def dashboard(code, title, symbol, t, labels, weights, multiple):
                 data = pd.DataFrame([{**{k: alt[k] for k in fields}, "year": int(alt["fy"]),
                                       "equity": np.nan, "total_equity": np.nan, "liabilities": np.nan}])
                 source_fy = "TradingView"
-            scores = score_company(data)
     except Exception:
         st.warning(t("동일 통화의 연간 재무자료를 불러올 수 없습니다.",
                      "Annual data unavailable in this currency.",
@@ -174,26 +207,15 @@ def dashboard(code, title, symbol, t, labels, weights, multiple):
     market = manual or automatic
     ev = estimates(data.operating, multiple) * (UNIT / divisor)
     latest = ev.iloc[-1]
-    if market and np.isfinite(latest):
-        scores["valuation"] = float(np.clip(50 + 100*(1-market/latest), 0, 100))
-    score, coverage = weighted_score(scores, weights)
     year = int(data.year.iloc[-1])
-    number = f"{score:.1f}" if np.isfinite(score) else "—"
-    value = f"{latest:,.1f}" if np.isfinite(latest) else "—"
-    st.markdown(f"""<div class="hero"><section><small>{currency} · {code} / FY {year}</small>
-    <strong>{title}</strong></section>
-    <div><small>{t("종합 점수","Score","Điểm tổng hợp")}</small><strong>{number} / 100</strong></div>
-    <div><small>{t("추정 기업가치","Estimated EV","EV ước tính")} · {unit}</small>
-    <strong>{value}</strong></div></div>""", unsafe_allow_html=True)
-    st.caption(f"{source_fy} · {t('유효 가중치','Coverage','Độ phủ')} {coverage:.0%} · " +
-               t("유효 비중 80% 이상일 때만 재정규화해 계산합니다.",
-                 "Available weights are normalized at 80% coverage or higher.",
-                 "Chuẩn hóa trọng số khả dụng khi độ phủ đạt ít nhất 80%."))
-    if not sum(weights.values()):
-        st.warning(t("가중치를 설정하세요","Set a positive weight","Chọn trọng số lớn hơn 0"))
-    if market and np.isfinite(latest):
-        st.metric(t("추정치 대비 할인율","Discount to estimate","Chiết khấu so với ước tính"),
-                  f"{1-market/latest:.1%}")
+    st.caption(f"{source_fy} · " + t("아래 시나리오와 실시간 참고값은 공통 점수에 반영되지 않습니다.",
+                  "Separate scenario and live reference values do not change the shared score.",
+                  "Kịch bản và dữ liệu tham khảo không làm thay đổi điểm chung."))
+    if np.isfinite(latest):
+        st.write(t("시나리오 추정 EV","Scenario EV","EV kịch bản") + f" · {latest:,.1f} {unit}")
+        if market:
+            st.metric(t("시나리오 할인율","Scenario discount","Chiết khấu kịch bản"),
+                      f"{1-market/latest:.1%}")
 
     chart, factors = st.columns([2, 1], gap="large")
     with chart:
@@ -216,7 +238,7 @@ def dashboard(code, title, symbol, t, labels, weights, multiple):
                           yaxis=dict(rangemode="tozero", automargin=True))
         if market:
             fig.add_scatter(x=[year], y=[market], mode="markers", marker=dict(size=12, color="#e88a39"),
-                            name=t("직접 입력","Manual","Thủ công") if manual else "Yahoo EV")
+                            name=t("직접 입력","Manual","Thủ công") if manual else t("참고 EV","Reference EV","EV tham chiếu"))
         if ev.notna().any():
             st.plotly_chart(fig, width="stretch", config={"displayModeBar":False,"scrollZoom":False})
         st.caption(t("영업이익이 없거나 0 이하인 연도는 제외합니다.",
@@ -227,20 +249,15 @@ def dashboard(code, title, symbol, t, labels, weights, multiple):
         for key, label in zip(weights, labels):
             raw = scores[key]
             valid = np.isfinite(raw)
-            points = f"{raw:.1f}" if valid else "—"
+            points = f"{raw:.2f}" if valid else "—"
             share = weights[key]/max(1,sum(weights.values()))
             st.markdown(f"""<b>{label}</b> · {share:.0%}<b style="float:right">{points}</b>
             <div class="track"><div style="width:{raw if valid else 0}%"></div></div>""",
                         unsafe_allow_html=True)
-        if not market:
-            st.caption(t("비교 EV를 입력하면 가치 여유율을 계산합니다.",
-                         "Enter reference EV to score the discount.",
-                         "Nhập EV tham chiếu để tính điểm chiết khấu."))
-
     with st.expander(t("계산 방식","Method","Phương pháp")):
-        st.write(t("최근 5개 결산 기준으로 ROE와 영업이익률, 매출과 순이익 성장률, 부채비율, 흑자 빈도와 순이익 변동성을 평가합니다.",
-                   "Up to five fiscal years of ROE, operating margin, revenue and earnings growth, debt ratio, profit frequency and earnings volatility.",
-                   "Tối đa 5 năm dữ liệu ROE, biên lợi nhuận hoạt động, tăng trưởng doanh thu và lợi nhuận, tỷ lệ nợ, tần suất có lãi và biến động lợi nhuận."))
+        st.write(t("최신 결산 영업이익률과 ROE, 매출·순이익 전년비, 분기 부채비율과 순이익 증감률 절댓값을 평가합니다. 품질 가중치 80% 이상이 필요합니다.",
+                   "ROE, annual margin, sales and profit growth, quarterly liabilities/equity and absolute profit change. Requires 80% quality coverage.",
+                   "ROE, biên hoạt động năm, tăng trưởng doanh thu và lợi nhuận, nợ/vốn quý và biến động lợi nhuận. Cần độ phủ chất lượng 80%."))
         st.write(t("할인율 = 1 − 비교 EV / 추정 EV. 할인율 0%는 50점, ±50%는 100점과 0점입니다. 가정에 따른 시나리오이며 투자 추천이 아닙니다.",
                    "Discount = 1 − reference EV / estimated EV. Zero scores 50, +50% scores 100 and −50% scores 0, capped at both ends. Illustrative only.",
                    "Chiết khấu = 1 − EV tham chiếu / EV ước tính. 0% được 50 điểm, +50% được 100 và −50% được 0. Chỉ mang tính minh họa."))
