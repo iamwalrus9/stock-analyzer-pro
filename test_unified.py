@@ -34,7 +34,8 @@ class UnifiedTests(unittest.TestCase):
             selected()
             self.assertEqual(state["company"],"AAPL")
 
-    def test_refresh_and_recovery(self):
+    @patch("refresh.daily_frames", side_effect=ValueError)
+    def test_refresh_and_recovery(self, _):
         base = snapshot()
         def feed(market,region,window):
             if window==2 and market=="KR":

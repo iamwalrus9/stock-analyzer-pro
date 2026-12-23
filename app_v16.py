@@ -12,6 +12,7 @@ from ranking import FACTORS, evaluate
 from refresh import current, pulse
 from screen_ui import snapshot, render
 from watchlist import favorites
+from accounts import account_panel, cloud_favorites, save_weights
 
 ROOT = Path(__file__).resolve().parent / "financial_data"
 NAMES = {"005930": ("삼성전자", "Samsung Electronics"),
@@ -37,6 +38,7 @@ def estimates(operating, multiple):
 
 def reset_weights():
     st.session_state.update(DEFAULT_WEIGHTS)
+    save_weights()
 
 
 def main():
@@ -60,6 +62,7 @@ def main():
     def t(ko, en, vi):
         return (ko, en, vi)[lang]
 
+    account_panel(t)
     directory = markets.listings()
 
     def name(code):
@@ -81,15 +84,19 @@ def main():
               t("안정성","Stability","Ổn định"),
               t("가치 여유율","EV discount","Chiết khấu EV")]
     with st.expander(t("평가 설정 · 가중치", "Model & weights", "Mô hình và trọng số")):
+        st.session_state.setdefault("target_multiple",10)
         multiple = st.slider(t("목표 영업이익 배수","Target EV / operating profit","EV / lợi nhuận hoạt động mục tiêu"),
-                             1, 30, 10, key="target_multiple")
+                             1, 30, key="target_multiple", on_change=save_weights)
         st.button(t("기본 가중치 복원","Reset weights","Đặt lại trọng số"), on_click=reset_weights)
         weights = {}
         for key, label in zip(DEFAULT_WEIGHTS, labels):
             st.session_state.setdefault(key, DEFAULT_WEIGHTS[key])
-            weights[key] = st.slider(label, 0, 100, key=key)
+            weights[key] = st.slider(label, 0, 100, key=key,on_change=save_weights)
 
-    favorites(t, code, name(code), mode == 0)
+    if "_token" in st.session_state:
+        cloud_favorites(t, code, mode==0, lambda k: name(k) if k in directory else k)
+    else:
+        favorites(t, code, name(code), mode == 0)
     universe, failures, window = current(snapshot())
     pulse(window)
     stamps = " · ".join(f"{m} {rows['asof'].iloc[0]}" for m,rows in universe.groupby("market"))

@@ -39,7 +39,7 @@ class Dashboard(unittest.TestCase):
             slider.set_value(0)
         app.run()
         self.assertTrue(app.warning)
-        app.button[0].click().run()
+        next(b for b in app.button if b.label == "Đặt lại trọng số").click().run()
         self.assertFalse(app.exception)
         self.assertEqual(app.slider[1].value, 25)
 

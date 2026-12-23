@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from ranking import features
+from daily import daily_frames
 from universe import directory, download, match
 
 INTERVAL = 900
@@ -42,6 +43,13 @@ def current(snapshot):
         except Exception:
             failures.append(market)
             merged = st.session_state.get(key, base)
+            try:
+                daily = daily_frames()[market]
+                if daily["asof"].iloc[0] > merged["asof"].iloc[0]:
+                    merged = daily
+                    st.session_state[key] = merged
+            except (ValueError, KeyError, OSError, TypeError):
+                pass
         frames.append(merged)
     return pd.concat(frames, ignore_index=True), failures, window
 
