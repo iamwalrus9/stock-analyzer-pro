@@ -1,3 +1,5 @@
+from html import escape
+import markets
 from pathlib import Path
 
 import numpy as np
@@ -54,24 +56,57 @@ def main():
     def t(ko, en, vi):
         return (ko, en, vi)[lang]
 
-    files = {p.stem: p for p in sorted(ROOT.glob("*.csv")) if p.stem.isdigit()}
-    if not files:
-        st.error(t("재무자료가 없습니다", "No financial data", "Không có dữ liệu tài chính"))
-        return
+    directory = markets.listings()
 
     def name(code):
-        return NAMES.get(code, (code, code))[int(lang != 0)]
+        if code in NAMES:
+            return NAMES[code][int(lang != 0)]
+        return directory[code][0]
 
-    code = left.selectbox(t("기업 검색", "Company", "Doanh nghiệp"), list(files),
-                          format_func=lambda k: f"{name(k)}  ·  {k}")
-    path = files[code]
+    codes = list(directory)
+    code = left.selectbox(t("기업 검색", "Company", "Doanh nghiệp"), codes,
+                          index=codes.index("005930"), format_func=lambda k: f"{k} · {name(k)}")
+    st.caption(f"KIND + Nasdaq Trader · {len(codes):,} · {markets.listing_date()}")
+    dashboard(code, escape(name(code)), directory[code][1], t)
+
+
+@st.fragment(run_every=60)
+def dashboard(code, title, symbol, t):
+    kr = "." in symbol
+    currency = "KRW" if kr else "USD"
+    divisor = UNIT if kr else 1e6
+    unit = t("억 원", "100M KRW", "100 triệu KRW") if kr else t("백만 달러", "M USD", "triệu USD")
+    price_col, ev_col = st.columns(2)
     try:
-        data, scores = load_company(path, path.stat().st_mtime_ns)
-    except (KeyError, ValueError, OSError):
-        st.error(t("재무 파일을 확인하세요", "Check financial file", "Kiểm tra tệp tài chính"))
+        price, traded, source = markets.quote(symbol, currency)
+        price_col.metric(t("최근 시세", "Last price", "Giá mới nhất"), f"{price:,.0f} KRW" if kr else f"{price:,.2f} USD")
+        price_col.caption(f"{source} · {traded}")
+    except Exception:
+        price_col.warning(t("시세 없음", "Quote unavailable", "Không có giá"))
+    automatic = 0
+    try:
+        raw, fetched = markets.enterprise(symbol, currency)
+        ev_col.metric(f"EV · {unit}", f"{raw/divisor:,.1f}")
+        ev_col.caption("Yahoo Finance · " + t("조회", "Fetched", "Truy xuất") + " " + fetched)
+        automatic = max(raw/divisor, 0)
+    except Exception:
+        ev_col.warning(t("시장 EV 없음", "EV unavailable", "Không có EV"))
+    st.caption(t("시세 1분 · EV 5분마다 재조회. 지연 또는 전일 값일 수 있습니다.",
+                 "Quotes refresh every minute, EV every 5 min. Delays or prior closes possible.",
+                 "Giá cập nhật mỗi phút, EV mỗi 5 phút. Dữ liệu có thể trễ hoặc là giá phiên trước."))
+    path = ROOT / (code + ".csv")
+    local = path.is_file()
+    try:
+        if local:
+            data, scores = load_company(path, path.stat().st_mtime_ns)
+        else:
+            data = markets.annual(symbol, currency)
+            scores = score_company(data)
+    except Exception:
+        st.warning(t("동일 통화의 연간 재무자료를 불러올 수 없습니다.",
+                     "Annual data unavailable in this currency.",
+                     "Không có dữ liệu năm cùng đơn vị tiền tệ."))
         return
-
-    unit = t("억 원", "100M KRW", "100 triệu KRW")
     labels = [t("수익성","Profitability","Khả năng sinh lời"),
               t("성장성","Growth","Tăng trưởng"),
               t("재무 건전성","Financial strength","Sức khỏe tài chính"),
@@ -80,9 +115,9 @@ def main():
     with st.expander(t("평가 설정 · 가중치", "Model & weights", "Mô hình và trọng số")):
         multiple = st.slider(t("목표 영업이익 배수","Target EV / operating profit","EV / lợi nhuận hoạt động mục tiêu"),
                              1, 30, 10)
-        market = st.number_input(t("비교 기업가치 EV (시가총액과 다름, 미입력 시 0)",
-                                   "Reference EV (distinct from market cap, 0 skips)",
-                                   "EV tham chiếu (khác vốn hóa, 0 để bỏ qua)") + f" · {unit}",
+        manual = st.number_input(t("비교 EV 직접 입력 (0 = 자동)",
+                                   "Override EV (0 = auto)",
+                                   "Nhập EV (0 = tự động)") + f" · {unit}",
                                  min_value=0.0, key="market_"+code)
         st.button(t("기본 가중치 복원","Reset weights","Đặt lại trọng số"), on_click=reset_weights)
         weights = {}
@@ -90,7 +125,8 @@ def main():
             st.session_state.setdefault(key, DEFAULT_WEIGHTS[key])
             weights[key] = st.slider(label, 0, 100, key=key)
 
-    ev = estimates(data.operating, multiple)
+    market = manual or automatic
+    ev = estimates(data.operating, multiple) * (UNIT / divisor)
     latest = ev.iloc[-1]
     if market and np.isfinite(latest):
         scores["valuation"] = float(np.clip(50 + 100*(1-market/latest), 0, 100))
@@ -98,12 +134,12 @@ def main():
     year = int(data.year.iloc[-1])
     number = f"{score:.1f}" if np.isfinite(score) else "—"
     value = f"{latest:,.1f}" if np.isfinite(latest) else "—"
-    st.markdown(f"""<div class="hero"><section><small>KR · {code} / FY {year}</small>
-    <strong>{name(code)}</strong></section>
+    st.markdown(f"""<div class="hero"><section><small>{currency} · {code} / FY {year}</small>
+    <strong>{title}</strong></section>
     <div><small>{t("종합 점수","Score","Điểm tổng hợp")}</small><strong>{number} / 100</strong></div>
     <div><small>{t("추정 기업가치","Estimated EV","EV ước tính")} · {unit}</small>
     <strong>{value}</strong></div></div>""", unsafe_allow_html=True)
-    st.caption(f"OpenDART · {t('유효 가중치','Coverage','Độ phủ')} {coverage:.0%} · " +
+    st.caption(f"{'OpenDART' if local else 'Yahoo Finance'} · {t('유효 가중치','Coverage','Độ phủ')} {coverage:.0%} · " +
                t("유효 비중 80% 이상일 때만 재정규화해 계산합니다.",
                  "Available weights are normalized at 80% coverage or higher.",
                  "Chuẩn hóa trọng số khả dụng khi độ phủ đạt ít nhất 80%."))
@@ -132,6 +168,9 @@ def main():
         fig.update_layout(height=320, margin=dict(l=0,r=10,t=0,b=0), hovermode="x unified",
                           legend=dict(orientation="h"), xaxis=dict(tickformat="d", dtick=2),
                           yaxis=dict(rangemode="tozero", automargin=True))
+        if market:
+            fig.add_scatter(x=[year], y=[market], mode="markers", marker=dict(size=12, color="#e88a39"),
+                            name=t("직접 입력","Manual","Thủ công") if manual else "Yahoo EV")
         if ev.notna().any():
             st.plotly_chart(fig, width="stretch", config={"displayModeBar":False,"scrollZoom":False})
         st.caption(t("영업이익이 없거나 0 이하인 연도는 제외합니다.",
@@ -160,12 +199,12 @@ def main():
                    "Discount = 1 − reference EV / estimated EV. Zero scores 50, +50% scores 100 and −50% scores 0, capped at both ends. Illustrative only.",
                    "Chiết khấu = 1 − EV tham chiếu / EV ước tính. 0% được 50 điểm, +50% được 100 và −50% được 0. Chỉ mang tính minh họa."))
     st.subheader(t("연간 실적","Annual results","Kết quả năm") + f" · {unit}")
-    table = data.set_index("year")[["revenue","operating","profit"]] / UNIT
+    table = data.set_index("year")[["revenue","operating","profit"]] / divisor
     table.columns = [t("매출","Revenue","Doanh thu"), t("영업이익","Operating profit","Lợi nhuận hoạt động"),
                      t("순이익","Net income","Lợi nhuận ròng")]
     table.index.name = t("연도","Year","Năm")
     st.dataframe(table.iloc[::-1].round(1), width="stretch")
-    st.download_button(t("원본 CSV","Source CSV","CSV gốc"), path.read_bytes(), path.name)
+    st.download_button(t("원본 CSV","Source CSV","CSV gốc"), path.read_bytes() if local else data.to_csv(index=False).encode("utf-8-sig"), path.name)
 
 
 if __name__ == "__main__":

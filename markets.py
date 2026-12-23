@@ -1,0 +1,81 @@
+import csv
+import gzip
+import math
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+import requests
+import streamlit as st
+import yfinance as yf
+
+FIELDS = dict(OperatingRevenue="op_revenue", TotalRevenue="revenue", OperatingIncome="operating", NetIncome="profit",
+              StockholdersEquity="equity", TotalLiabilitiesNetMinorityInterest="liabilities",
+              TotalEquityGrossMinorityInterest="total_equity")
+
+
+def listing_date():
+    with gzip.open(Path(__file__).with_name("listings.csv.gz"), "rb") as f:
+        f.read(1)
+        return datetime.fromtimestamp(f.mtime, timezone.utc).date()
+
+
+@st.cache_resource
+def listings():
+    with gzip.open(Path(__file__).with_name("listings.csv.gz"), "rt", encoding="utf8") as f:
+        return {code: (name, symbol) for code, name, symbol in csv.reader(f)}
+
+
+def fetch(url, **params):
+    response = requests.get(url, params=params, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+    response.raise_for_status()
+    return response.json()
+
+
+@st.cache_data(ttl=21600, max_entries=512, show_spinner=False)
+def annual(symbol, currency):
+    now = int(time.time())
+    payload = fetch("https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/" + symbol,
+                    symbol=symbol, type=",".join("annual"+k for k in FIELDS),
+                    period1=now-11*366*86400, period2=now)
+    records = {}
+    for group in payload["timeseries"]["result"]:
+        for field, key in FIELDS.items():
+            for item in group.get("annual"+field, []):
+                if item and item.get("currencyCode") == currency and item.get("periodType") == "12M":
+                    records.setdefault(item["asOfDate"], {})[key] = item["reportedValue"]["raw"]
+    if not records:
+        raise ValueError("No matching annual data")
+    frame = pd.DataFrame.from_dict(records, orient="index").reindex(columns=list(FIELDS.values()))
+    frame["revenue"] = frame["revenue"].fillna(frame.pop("op_revenue"))
+    frame["year"] = pd.to_datetime(frame.index).year
+    return frame.sort_index().drop_duplicates("year", keep="last").reset_index(drop=True)
+
+
+@st.cache_data(ttl=60, max_entries=512, show_spinner=False)
+def quote(symbol, currency):
+    if currency == "KRW":
+        try:
+            row = fetch("https://polling.finance.naver.com/api/realtime/domestic/stock/" + symbol[:6])["datas"][0]
+            if row["itemCode"] == symbol[:6] and float(row["closePriceRaw"]) > 0:
+                return float(row["closePriceRaw"]), row["localTradedAt"], "NAVER"
+        except (LookupError, TypeError, ValueError, requests.RequestException):
+            pass
+    meta = fetch("https://query1.finance.yahoo.com/v8/finance/chart/"+symbol,
+                 interval="1d", range="5d")["chart"]["result"][0]["meta"]
+    if meta["currency"] != currency or meta["regularMarketPrice"] <= 0:
+        raise ValueError("Unexpected quote")
+    return meta["regularMarketPrice"], datetime.fromtimestamp(
+        meta["regularMarketTime"], timezone.utc).isoformat(), "Yahoo Finance"
+
+
+@st.cache_data(ttl=300, max_entries=512, show_spinner=False)
+def enterprise(symbol, currency):
+    info = yf.Ticker(symbol).info
+    ev = info.get("enterpriseValue")
+    if info.get("currency") != currency or info.get("financialCurrency") not in (None, currency):
+        raise ValueError("Currency mismatch")
+    if not isinstance(ev, (float, int)) or not math.isfinite(ev):
+        raise ValueError("Missing EV")
+    return ev, datetime.now(timezone.utc).isoformat(timespec="seconds")

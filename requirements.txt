@@ -8,3 +8,5 @@ lxml>=5,<7
 requests>=2.31,<3
 
 finance-datareader>=0.9.96,<1
+
+beautifulsoup4>=4.12,<5

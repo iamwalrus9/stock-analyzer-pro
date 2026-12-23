@@ -1,3 +1,4 @@
+from unittest.mock import patch
 import unittest
 
 import numpy as np
@@ -18,7 +19,9 @@ class Dashboard(unittest.TestCase):
             self.assertEqual(coverage, w/100)
             self.assertEqual(np.isfinite(score), w >= 80)
 
-    def test_controls(self):
+    @patch("markets.quote", side_effect=ValueError)
+    @patch("markets.enterprise", side_effect=ValueError)
+    def test_controls(self, *_):
         app = AppTest.from_file("app.py", default_timeout=30).run()
         for language, code in zip(("한국어", "English", "Tiếng Việt"), ("005930", "035420", "120030")):
             app.selectbox[1].select(language).run()
@@ -39,3 +42,13 @@ class Dashboard(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(app.slider[1].value, 25)
 
+
+    @patch("markets.quote", return_value=(100, "2026-12-22", "Yahoo"))
+    @patch("markets.enterprise", return_value=(5e12, "2026-12-22"))
+    def test_auto_ev(self, *_):
+        app = AppTest.from_file("app.py", default_timeout=30).run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.metric[1].value, "50,000.0")
+        before = app.metric[-1].value
+        app.number_input[0].set_value(200000).run()
+        self.assertNotEqual(before, app.metric[-1].value)
