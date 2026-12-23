@@ -21,6 +21,7 @@ class Dashboard(unittest.TestCase):
 
     @patch("markets.quote", side_effect=ValueError)
     @patch("markets.enterprise", side_effect=ValueError)
+    @patch("markets.supplement", side_effect=ValueError)
     def test_controls(self, *_):
         app = AppTest.from_file("app.py", default_timeout=30).run()
         for language, code in zip(("한국어", "English", "Tiếng Việt"), ("005930", "035420", "120030")):

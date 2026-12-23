@@ -59,7 +59,7 @@ def quote(symbol, currency):
         try:
             row = fetch("https://polling.finance.naver.com/api/realtime/domestic/stock/" + symbol[:6])["datas"][0]
             if row["itemCode"] == symbol[:6] and float(row["closePriceRaw"]) > 0:
-                return float(row["closePriceRaw"]), row["localTradedAt"], "NAVER"
+                return float(row["closePriceRaw"]), row["localTradedAt"], ("NAVER HALTED" if (row.get("tradeStopType") or {}).get("name") == "HALTED" else "NAVER")
         except (LookupError, TypeError, ValueError, requests.RequestException):
             pass
     meta = fetch("https://query1.finance.yahoo.com/v8/finance/chart/"+symbol,
@@ -79,3 +79,27 @@ def enterprise(symbol, currency):
     if not isinstance(ev, (float, int)) or not math.isfinite(ev):
         raise ValueError("Missing EV")
     return ev, datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def yahoo_symbol(code, default):
+    # Listed units, warrants and rights have different suffixes from share classes.
+    root, _, suffix = code.rpartition(".")
+    if suffix in ("U", "W", "R"):
+        return root + {"U":"-UN", "W":"-WT", "R":"-RT"}[suffix]
+    return default
+
+
+@st.cache_data(ttl=300, max_entries=512, show_spinner=False)
+def supplement(code, currency):
+    from universe import FIELDS, KEYS
+    region = "korea" if currency == "KRW" else "america"
+    exchanges = ["KRX"] if region == "korea" else ["NASDAQ","NYSE","AMEX","CBOE","NYSEARCA"]
+    ids = [f"{exchange}:{code}" for exchange in exchanges]
+    response = requests.post(f"https://scanner.tradingview.com/{region}/scan",
+                             json={"columns":FIELDS, "symbols":{"tickers":ids}}, timeout=8)
+    response.raise_for_status()
+    matches = [dict(zip(KEYS, item["d"])) for item in response.json()["data"]
+               if item["s"] in ids and item["d"][0] == code]
+    if len(matches) != 1 or matches[0]["currency"] != currency:
+        raise ValueError("Ambiguous instrument or currency")
+    return dict(matches[0], checked=datetime.now(timezone.utc).isoformat(timespec="seconds"))

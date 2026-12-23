@@ -5,7 +5,7 @@ Python 3.10+ 환경에서 다음 명령으로 실행합니다.
 ```sh
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
-python -m unittest test_dashboard
+python -m unittest test_dashboard test_ranking
 ```
 
 app_v16.py도 같은 화면을 실행합니다. 기존 스캐너와 백테스트는 streamlit run legacy_app.py 로 실행합니다.
@@ -20,6 +20,14 @@ financial_data/*.csv의 OpenDART 결산 자료를 종목과 수정 시각별로 
 - python refresh_list.py 실행 후 listings.csv.gz를 커밋하면 검색 목록이 갱신됩니다.
 - 앱을 열어 두면 시세는 60초, Yahoo enterpriseValue는 300초 캐시 후 다시 조회합니다. 시세는 한국 NAVER 우선, 미국 Yahoo 기준입니다. EV 조회 시각은 데이터 산출 시각과 다릅니다. 거래소 실시간 보장이나 매매용 서비스가 아닙니다.
 - Streamlit Community Cloud에서 iamwalrus9/stock-analyzer-pro, v16-redesign, app.py를 지정합니다. 기존 main 앱은 별도로 유지합니다.
+
+## 스크리너 · 랭킹
+
+- 2026-12-23 UTC 기준 screen.csv.gz는 9,788개 코드의 연동 상태, EV/영업이익과 계산한 요인 점수를 저장합니다. TradingView 일괄 응답을 거래소 코드와 대조하고 누락 가격은 NAVER와 Yahoo, 누락 결산과 EV는 Yahoo로 보완했습니다. 시세는 지연·거래정지·이전 종가가 포함됩니다. 가격의 존재가 매매 가능함을 뜻하지 않습니다.
+- 최신 일괄 조회는 TradingView를 15분 캐시로 재조회합니다. 검증 당시 정지 종목은 보수적으로 제외합니다. 대체 공급자 자료가 누락된 경우 저장 결과와 달라집니다. 검색 목록 변경 시 screen.csv.gz도 같은 목록으로 다시 만들어야 합니다.
+- 결산 매출·영업이익·순이익과 EV, 양수 자본, 7일 이내 가격을 요구합니다. 펀드·워런트·권리·유닛·채권 등은 공급자 유형과 종목명으로 거릅니다. 손실·음수 EV 기업과 비교할 수 없고 금융업 등 업종 차이는 자동 보정하지 않습니다.
+- 네 품질 항목은 0~100점 선형 환산입니다. 수익성은 ROE 0~20%와 영업이익률 0~25%의 평균입니다. 성장은 매출 전년비 -10~15%와 순이익 전년비 -10~20%의 평균입니다. 건전성은 부채/자본 2~0배, 안정성은 순이익 전년비 절댓값 100~0% 기준입니다. 품질 유효 비중 80% 이상만 사용합니다. 상세 분석의 다년 점수와 별개입니다.
+- EV/영업이익을 목표 배수로 나눈 값을 1에서 빼 할인율을 계산합니다. 종합 점수는 품질 네 항목과 할인율 점수의 사용자 가중평균입니다. 동점은 품질, 할인율 내림차순, 코드 오름차순으로 정렬합니다. 수동 입력 EV는 상세 분석 전용입니다.
 
 ## 이전 버전 사용법 (legacy_app.py)
 

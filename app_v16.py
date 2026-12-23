@@ -67,46 +67,10 @@ def main():
     code = left.selectbox(t("기업 검색", "Company", "Doanh nghiệp"), codes,
                           index=codes.index("005930"), format_func=lambda k: f"{k} · {name(k)}")
     st.caption(f"KIND + Nasdaq Trader · {len(codes):,} · {markets.listing_date()}")
-    dashboard(code, escape(name(code)), directory[code][1], t)
-
-
-@st.fragment(run_every=60)
-def dashboard(code, title, symbol, t):
-    kr = "." in symbol
-    currency = "KRW" if kr else "USD"
-    divisor = UNIT if kr else 1e6
-    unit = t("억 원", "100M KRW", "100 triệu KRW") if kr else t("백만 달러", "M USD", "triệu USD")
-    price_col, ev_col = st.columns(2)
-    try:
-        price, traded, source = markets.quote(symbol, currency)
-        price_col.metric(t("최근 시세", "Last price", "Giá mới nhất"), f"{price:,.0f} KRW" if kr else f"{price:,.2f} USD")
-        price_col.caption(f"{source} · {traded}")
-    except Exception:
-        price_col.warning(t("시세 없음", "Quote unavailable", "Không có giá"))
-    automatic = 0
-    try:
-        raw, fetched = markets.enterprise(symbol, currency)
-        ev_col.metric(f"EV · {unit}", f"{raw/divisor:,.1f}")
-        ev_col.caption("Yahoo Finance · " + t("조회", "Fetched", "Truy xuất") + " " + fetched)
-        automatic = max(raw/divisor, 0)
-    except Exception:
-        ev_col.warning(t("시장 EV 없음", "EV unavailable", "Không có EV"))
-    st.caption(t("시세 1분 · EV 5분마다 재조회. 지연 또는 전일 값일 수 있습니다.",
-                 "Quotes refresh every minute, EV every 5 min. Delays or prior closes possible.",
-                 "Giá cập nhật mỗi phút, EV mỗi 5 phút. Dữ liệu có thể trễ hoặc là giá phiên trước."))
-    path = ROOT / (code + ".csv")
-    local = path.is_file()
-    try:
-        if local:
-            data, scores = load_company(path, path.stat().st_mtime_ns)
-        else:
-            data = markets.annual(symbol, currency)
-            scores = score_company(data)
-    except Exception:
-        st.warning(t("동일 통화의 연간 재무자료를 불러올 수 없습니다.",
-                     "Annual data unavailable in this currency.",
-                     "Không có dữ liệu năm cùng đơn vị tiền tệ."))
-        return
+    mode = st.radio(t("화면","View","Trang"), [0,1], horizontal=True, label_visibility="collapsed",
+                    format_func=lambda x: [t("기업 분석","Company analysis","Phân tích"),
+                                           t("스크리너 · 랭킹","Screener & ranking","Lọc và xếp hạng")][x],
+                    key="view")
     labels = [t("수익성","Profitability","Khả năng sinh lời"),
               t("성장성","Growth","Tăng trưởng"),
               t("재무 건전성","Financial strength","Sức khỏe tài chính"),
@@ -114,17 +78,99 @@ def dashboard(code, title, symbol, t):
               t("가치 여유율","EV discount","Chiết khấu EV")]
     with st.expander(t("평가 설정 · 가중치", "Model & weights", "Mô hình và trọng số")):
         multiple = st.slider(t("목표 영업이익 배수","Target EV / operating profit","EV / lợi nhuận hoạt động mục tiêu"),
-                             1, 30, 10)
-        manual = st.number_input(t("비교 EV 직접 입력 (0 = 자동)",
-                                   "Override EV (0 = auto)",
-                                   "Nhập EV (0 = tự động)") + f" · {unit}",
-                                 min_value=0.0, key="market_"+code)
+                             1, 30, 10, key="target_multiple")
         st.button(t("기본 가중치 복원","Reset weights","Đặt lại trọng số"), on_click=reset_weights)
         weights = {}
         for key, label in zip(DEFAULT_WEIGHTS, labels):
             st.session_state.setdefault(key, DEFAULT_WEIGHTS[key])
             weights[key] = st.slider(label, 0, 100, key=key)
 
+    if mode:
+        from screen_ui import render
+        render(t, labels, weights, multiple)
+        return
+    dashboard(code, escape(name(code)), markets.yahoo_symbol(code, directory[code][1]), t,
+              labels, weights, multiple)
+
+
+@st.fragment(run_every=60)
+def dashboard(code, title, symbol, t, labels, weights, multiple):
+    kr = "." in symbol
+    currency = "KRW" if kr else "USD"
+    divisor = UNIT if kr else 1e6
+    unit = t("억 원", "100M KRW", "100 triệu KRW") if kr else t("백만 달러", "M USD", "triệu USD")
+    from ranking import NON_EQUITY
+    import re
+    other = not kr and re.search(NON_EQUITY, title, re.I)
+    price_col, ev_col = st.columns(2)
+    try:
+        try:
+            price, traded, source = markets.quote(symbol, currency)
+        except Exception:
+            alt = markets.supplement(code, currency)
+            price = float(alt["price"])
+            traded = pd.Timestamp(alt["bar"], unit="s", tz="UTC").isoformat()
+            source = "TradingView"
+        if not np.isfinite(price) or price <= 0:
+            raise ValueError("Invalid price")
+        price_col.metric(t("최근 시세", "Last price", "Giá mới nhất"), f"{price:,.0f} KRW" if kr else f"{price:,.2f} USD")
+        price_col.caption(f"{source} · {traded}")
+        if source == "NAVER HALTED":
+            price_col.warning(t("거래정지", "Trading halted", "Tạm ngừng giao dịch"))
+    except Exception:
+        price_col.warning(t("시세 없음", "Quote unavailable", "Không có giá"))
+    if other:
+        st.info(t("권리증권 등에는 발행사 EV와 점수를 적용하지 않습니다.",
+                  "Issuer EV and scores are not applied to this instrument.",
+                  "Không áp dụng EV và điểm của tổ chức phát hành cho mã này."))
+        return
+    automatic = 0
+    try:
+        raw, fetched = markets.enterprise(symbol, currency)
+        ev_col.metric(f"EV · {unit}", f"{raw/divisor:,.1f}")
+        ev_col.caption("Yahoo Finance · " + t("조회", "Fetched", "Truy xuất") + " " + fetched)
+        automatic = max(raw/divisor, 0)
+    except Exception:
+        try:
+            alt = markets.supplement(code, currency)
+            raw = float(alt["ev"])
+            if not np.isfinite(raw):
+                raise ValueError()
+            automatic = max(raw/divisor, 0)
+            ev_col.metric(f"EV · {unit}", f"{raw/divisor:,.1f}")
+            ev_col.caption("TradingView · " + alt["checked"])
+        except Exception:
+            ev_col.warning(t("시장 EV 없음", "EV unavailable", "Không có EV"))
+    st.caption(t("시세 1분 · EV 5분마다 재조회. 지연 또는 전일 값일 수 있습니다.",
+                 "Quotes refresh every minute, EV every 5 min. Delays or prior closes possible.",
+                 "Giá cập nhật mỗi phút, EV mỗi 5 phút. Dữ liệu có thể trễ hoặc là giá phiên trước."))
+    path = ROOT / (code + ".csv")
+    local = path.is_file()
+    source_fy = "OpenDART" if local else "Yahoo Finance"
+    try:
+        if local:
+            data, scores = load_company(path, path.stat().st_mtime_ns)
+        else:
+            try:
+                data = markets.annual(symbol, currency)
+            except Exception:
+                alt = markets.supplement(code, currency)
+                fields = ["revenue", "operating", "profit"]
+                if any(pd.isna(alt[k]) for k in fields):
+                    raise ValueError()
+                data = pd.DataFrame([{**{k: alt[k] for k in fields}, "year": int(alt["fy"]),
+                                      "equity": np.nan, "total_equity": np.nan, "liabilities": np.nan}])
+                source_fy = "TradingView"
+            scores = score_company(data)
+    except Exception:
+        st.warning(t("동일 통화의 연간 재무자료를 불러올 수 없습니다.",
+                     "Annual data unavailable in this currency.",
+                     "Không có dữ liệu năm cùng đơn vị tiền tệ."))
+        return
+    manual = st.number_input(t("비교 EV 직접 입력 (0 = 자동)",
+                                   "Override EV (0 = auto)",
+                                   "Nhập EV (0 = tự động)") + f" · {unit}",
+                                 min_value=0.0, key="market_"+code)
     market = manual or automatic
     ev = estimates(data.operating, multiple) * (UNIT / divisor)
     latest = ev.iloc[-1]
@@ -139,7 +185,7 @@ def dashboard(code, title, symbol, t):
     <div><small>{t("종합 점수","Score","Điểm tổng hợp")}</small><strong>{number} / 100</strong></div>
     <div><small>{t("추정 기업가치","Estimated EV","EV ước tính")} · {unit}</small>
     <strong>{value}</strong></div></div>""", unsafe_allow_html=True)
-    st.caption(f"{'OpenDART' if local else 'Yahoo Finance'} · {t('유효 가중치','Coverage','Độ phủ')} {coverage:.0%} · " +
+    st.caption(f"{source_fy} · {t('유효 가중치','Coverage','Độ phủ')} {coverage:.0%} · " +
                t("유효 비중 80% 이상일 때만 재정규화해 계산합니다.",
                  "Available weights are normalized at 80% coverage or higher.",
                  "Chuẩn hóa trọng số khả dụng khi độ phủ đạt ít nhất 80%."))
