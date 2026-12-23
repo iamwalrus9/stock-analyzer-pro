@@ -1,10 +1,28 @@
+# MyStockQuant v16
+
+Python 3.10+ 환경에서 다음 명령으로 실행합니다.
+
+`sh
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+python -m unittest test_dashboard
+`
+
+app_v16.py도 같은 화면을 실행합니다. 기존 스캐너와 백테스트는 streamlit run legacy_app.py 로 실행합니다.
+
+financial_data/*.csv의 OpenDART 결산 자료를 종목과 수정 시각별로 캐시합니다. 별도 시세 조회 없이 실행됩니다. 평가 설정은 세션용입니다.
+
+차트는 해당 연도의 양수 영업이익에 가정 배수(기본 10배, 상하 20% 시나리오)를 적용합니다. 실제 거래가격이나 과거 시장 EV가 아닙니다. 비교 EV는 같은 단위의 기업가치를 직접 입력합니다. 할인율 점수는 50 + 100 × (1 − 비교 EV / 추정 EV)를 0~100으로 제한합니다. 미입력 시 해당 항목을 제외하며 유효 비중이 80% 미만이면 종합 점수를 숨깁니다. 기존 quality_engine의 과거 PER 방식은 이 화면에서 사용하지 않습니다.
+
+## 이전 버전 사용법 (legacy_app.py)
+
 # MyStockQuant 3.0
 
 기존 2.0 대시보드와 백테스트를 유지하면서 **한미 주식 100종목 스캐너와 랭킹**을 추가했습니다.
 
 ## 설치/배포
 
-GitHub 저장소의 루트에 `app.py`, `scanner.py`, `requirements.txt`, `README.md` 네 파일을 업로드하고 Commit changes를 누릅니다. Streamlit Cloud의 Main file path는 `app.py`입니다.
+GitHub 저장소의 루트에 `legacy_app.py`, `scanner.py`, `requirements.txt`, `README.md` 네 파일을 업로드하고 Commit changes를 누릅니다. Streamlit Cloud의 Main file path는 `legacy_app.py`입니다.
 
 ## 사용
 

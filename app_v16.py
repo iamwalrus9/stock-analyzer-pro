@@ -1,46 +1,172 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
 from pathlib import Path
-from quality_engine import score_company, weighted_score, DEFAULT_WEIGHTS
 
-st.set_page_config(page_title="MyStockQuant",layout="wide")
-lang=st.sidebar.selectbox("Language / 언어 / Ngôn ngữ",["한국어","English","Tiếng Việt"])
-i=["한국어","English","Tiếng Việt"].index(lang)
-def t(a,b,c): return (a,b,c)[i]
-st.title("MyStockQuant")
-st.caption(t("기업의 질과 가격을 분석합니다","Understand business quality and valuation","Phân tích chất lượng và định giá doanh nghiệp"))
-root=Path(__file__).resolve().parent
-files=sorted((root/"financial_data").glob("*.csv"))
-names={"120030":("조선선재","Chosun Welding"),"005930":("삼성전자","Samsung Electronics"),"035420":("네이버","NAVER")}
-if not files:
-    st.error(t("재무 데이터 없음","No financial data","Không có dữ liệu tài chính")); st.stop()
-f=st.selectbox(t("기업 검색","Find a company","Tìm doanh nghiệp"),files,format_func=lambda p: names.get(p.stem,(p.stem,p.stem))[0 if i==0 else 1]+" · "+p.stem)
-d=pd.read_csv(f,dtype={"receipt":str}).sort_values("year")
-labels=dict(zip(DEFAULT_WEIGHTS,[t("수익성","Profitability","Khả năng sinh lời"),t("성장성","Growth","Tăng trưởng"),t("재무건전성","Financial strength","Sức khỏe tài chính"),t("이익 안정성","Earnings stability","Ổn định lợi nhuận"),t("가격 매력도","Valuation","Định giá")]))
-with st.sidebar.expander(t("평가 가중치","Scoring weights","Trọng số"),expanded=True):
-    weights={k:st.slider(labels[k],0,100,v,5,key=k) for k,v in DEFAULT_WEIGHTS.items()}
-scores=score_company(d)
-score,coverage=weighted_score(scores,weights)
-a,b,c=st.tabs([t("기업 개요","Overview","Tổng quan"),t("재무 실적","Financials","Tài chính"),t("평가 방법","Methodology","Phương pháp")])
-with a:
-    st.subheader(names.get(f.stem,(f.stem,f.stem))[0 if i==0 else 1])
-    x,y=st.columns(2)
-    x.metric(t("잠정 종합점수","Provisional score","Điểm tạm tính"),f"{score:.1f}/100" if np.isfinite(score) else "—")
-    y.metric(t("평가 데이터 충족률","Weighted coverage","Độ phủ dữ liệu"),f"{coverage:.0%}")
-    for k,v in scores.items():
-        st.write(labels[k],f"{v:.1f}/100" if np.isfinite(v) else "—")
-        if np.isfinite(v): st.progress(v/100)
-    st.info(t("가격 평가는 검증된 역사적 배수 확보 후 제공됩니다.","Valuation awaits verified historical multiples.","Định giá cần dữ liệu hệ số lịch sử đã xác minh."))
-with b:
-    unit=100000000
-    chart=d.set_index("year")[["revenue","operating","profit"]]/unit
-    chart.columns=[t("매출","Revenue","Doanh thu"),t("영업이익","Operating profit","Lợi nhuận hoạt động"),t("순이익","Net income","Lợi nhuận ròng")]
-    st.caption(t("단위: 억 원","Unit: KRW 100 million","Đơn vị: 100 triệu KRW"))
-    st.line_chart(chart)
-    st.dataframe(chart,use_container_width=True)
-    st.download_button("CSV",d.to_csv(index=False).encode("utf-8-sig"),file_name=f.name)
-with c:
-    st.write(t("최근 5개 연도 재무 기반의 독립적인 규칙형 평가입니다. 수익률 예측 모델이 아닙니다.","Independent rule-based scoring using the latest five annual observations. Not a return prediction model.","Chấm điểm theo quy tắc độc lập dựa trên năm năm tài chính gần nhất. Không dự báo lợi suất."))
-    st.write(t("유효 가중치 80% 이상일 때만 점수를 표시하며 누락 항목은 제외하고 재정규화합니다.","Scores require at least 80% weighted coverage; missing factors are excluded and weights renormalized.","Chỉ hiển thị điểm khi độ phủ trọng số đạt 80%; loại bỏ dữ liệu thiếu và chuẩn hóa lại trọng số."))
-    st.caption("Source: OpenDART / stored annual CSV")
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from quality_engine import DEFAULT_WEIGHTS, score_company, weighted_score
+
+ROOT = Path(__file__).resolve().parent / "financial_data"
+NAMES = {"005930": ("삼성전자", "Samsung Electronics"),
+         "035420": ("네이버", "NAVER"), "120030": ("조선선재", "Chosun Welding")}
+UNIT = 1e8
+
+
+@st.cache_data(max_entries=64, show_spinner=False)
+def load_company(path, modified_ns):
+    data = pd.read_csv(path, dtype={"receipt": str, "shares_status": str})
+    for col in ["year", "revenue", "operating", "profit", "equity", "total_equity", "liabilities"]:
+        data[col] = pd.to_numeric(data[col], errors="coerce")
+    data = data.replace([np.inf, -np.inf], np.nan).dropna(subset=["year"])
+    data = data.drop_duplicates("year", keep="last").sort_values("year")
+    if data.empty:
+        raise ValueError("No annual records")
+    return data, score_company(data)
+
+
+def estimates(operating, multiple):
+    return operating.where(operating > 0) / UNIT * multiple
+
+
+def reset_weights():
+    st.session_state.update(DEFAULT_WEIGHTS)
+
+
+def main():
+    st.set_page_config(page_title="MyStockQuant", layout="wide")
+    st.markdown("""<style>
+    .block-container{max-width:1180px;padding-top:3.7rem}
+    .brand{color:#087d70;font:bold 21px system-ui;letter-spacing:-.7px}
+    .hero{background:#0b303b;color:white;border-radius:18px;padding:24px;
+    display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+    .hero small{color:#9fe4d2;letter-spacing:1px}
+    .hero strong{display:block;font:650 clamp(23px,3vw,34px) system-ui}
+    .track{background:#97a9af33;border-radius:8px;margin:5px 0 16px}
+    .track div{height:7px;border-radius:8px;background:#11a68b}
+    @media(max-width:640px){.block-container{padding:3.6rem 1rem 2rem}
+    .hero{padding:16px}.hero section{width:100%}}
+    </style><div class="brand">◩ &nbsp;MyStockQuant</div>""", unsafe_allow_html=True)
+    left, right = st.columns([2, 1])
+    languages = ["한국어", "English", "Tiếng Việt"]
+    lang = languages.index(right.selectbox("Language", languages))
+
+    def t(ko, en, vi):
+        return (ko, en, vi)[lang]
+
+    files = {p.stem: p for p in sorted(ROOT.glob("*.csv")) if p.stem.isdigit()}
+    if not files:
+        st.error(t("재무자료가 없습니다", "No financial data", "Không có dữ liệu tài chính"))
+        return
+
+    def name(code):
+        return NAMES.get(code, (code, code))[int(lang != 0)]
+
+    code = left.selectbox(t("기업 검색", "Company", "Doanh nghiệp"), list(files),
+                          format_func=lambda k: f"{name(k)}  ·  {k}")
+    path = files[code]
+    try:
+        data, scores = load_company(path, path.stat().st_mtime_ns)
+    except (KeyError, ValueError, OSError):
+        st.error(t("재무 파일을 확인하세요", "Check financial file", "Kiểm tra tệp tài chính"))
+        return
+
+    unit = t("억 원", "100M KRW", "100 triệu KRW")
+    labels = [t("수익성","Profitability","Khả năng sinh lời"),
+              t("성장성","Growth","Tăng trưởng"),
+              t("재무 건전성","Financial strength","Sức khỏe tài chính"),
+              t("안정성","Stability","Ổn định"),
+              t("가치 여유율","EV discount","Chiết khấu EV")]
+    with st.expander(t("평가 설정 · 가중치", "Model & weights", "Mô hình và trọng số")):
+        multiple = st.slider(t("목표 영업이익 배수","Target EV / operating profit","EV / lợi nhuận hoạt động mục tiêu"),
+                             1, 30, 10)
+        market = st.number_input(t("비교 기업가치 EV (시가총액과 다름, 미입력 시 0)",
+                                   "Reference EV (distinct from market cap, 0 skips)",
+                                   "EV tham chiếu (khác vốn hóa, 0 để bỏ qua)") + f" · {unit}",
+                                 min_value=0.0, key="market_"+code)
+        st.button(t("기본 가중치 복원","Reset weights","Đặt lại trọng số"), on_click=reset_weights)
+        weights = {}
+        for key, label in zip(DEFAULT_WEIGHTS, labels):
+            st.session_state.setdefault(key, DEFAULT_WEIGHTS[key])
+            weights[key] = st.slider(label, 0, 100, key=key)
+
+    ev = estimates(data.operating, multiple)
+    latest = ev.iloc[-1]
+    if market and np.isfinite(latest):
+        scores["valuation"] = float(np.clip(50 + 100*(1-market/latest), 0, 100))
+    score, coverage = weighted_score(scores, weights)
+    year = int(data.year.iloc[-1])
+    number = f"{score:.1f}" if np.isfinite(score) else "—"
+    value = f"{latest:,.1f}" if np.isfinite(latest) else "—"
+    st.markdown(f"""<div class="hero"><section><small>KR · {code} / FY {year}</small>
+    <strong>{name(code)}</strong></section>
+    <div><small>{t("종합 점수","Score","Điểm tổng hợp")}</small><strong>{number} / 100</strong></div>
+    <div><small>{t("추정 기업가치","Estimated EV","EV ước tính")} · {unit}</small>
+    <strong>{value}</strong></div></div>""", unsafe_allow_html=True)
+    st.caption(f"OpenDART · {t('유효 가중치','Coverage','Độ phủ')} {coverage:.0%} · " +
+               t("유효 비중 80% 이상일 때만 재정규화해 계산합니다.",
+                 "Available weights are normalized at 80% coverage or higher.",
+                 "Chuẩn hóa trọng số khả dụng khi độ phủ đạt ít nhất 80%."))
+    if not sum(weights.values()):
+        st.warning(t("가중치를 설정하세요","Set a positive weight","Chọn trọng số lớn hơn 0"))
+    if market and np.isfinite(latest):
+        st.metric(t("추정치 대비 할인율","Discount to estimate","Chiết khấu so với ước tính"),
+                  f"{1-market/latest:.1%}")
+
+    chart, factors = st.columns([2, 1], gap="large")
+    with chart:
+        st.subheader(t("기업가치 시나리오","EV scenarios","Kịch bản EV"))
+        st.caption(t("연간 영업이익 × 가정 배수 · 시장 가격 아님",
+                     "Annual operating profit × assumed multiple · modeled values",
+                     "Lợi nhuận hoạt động năm × hệ số giả định · giá trị mô phỏng")
+                   + f" · {unit}")
+        fig = go.Figure()
+        for scale, color in [(0.8,"#829fae"), (1.2,"#829fae"), (1,"#0da78a")]:
+            base = scale == 1
+            fig.add_scatter(x=data.year, y=ev*scale, name=f"{multiple*scale:g}×",
+                            mode="lines+markers" if base else "lines",
+                            line=dict(color=color, width=3 if base else 1),
+                            fill="tonexty" if scale == 1.2 else None,
+                            fillcolor="rgba(16,180,154,.14)",
+                            hovertemplate="%{y:,.1f}")
+        fig.update_layout(height=320, margin=dict(l=0,r=10,t=0,b=0), hovermode="x unified",
+                          legend=dict(orientation="h"), xaxis=dict(tickformat="d", dtick=2),
+                          yaxis=dict(rangemode="tozero", automargin=True))
+        if ev.notna().any():
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar":False,"scrollZoom":False})
+        st.caption(t("영업이익이 없거나 0 이하인 연도는 제외합니다.",
+                     "Missing or nonpositive operating profit is excluded.",
+                     "Bỏ qua năm thiếu lợi nhuận hoạt động hoặc lợi nhuận không dương."))
+    with factors:
+        st.subheader(t("평가 항목","Score breakdown","Điểm thành phần"))
+        for key, label in zip(weights, labels):
+            raw = scores[key]
+            valid = np.isfinite(raw)
+            points = f"{raw:.1f}" if valid else "—"
+            share = weights[key]/max(1,sum(weights.values()))
+            st.markdown(f"""<b>{label}</b> · {share:.0%}<b style="float:right">{points}</b>
+            <div class="track"><div style="width:{raw if valid else 0}%"></div></div>""",
+                        unsafe_allow_html=True)
+        if not market:
+            st.caption(t("비교 EV를 입력하면 가치 여유율을 계산합니다.",
+                         "Enter reference EV to score the discount.",
+                         "Nhập EV tham chiếu để tính điểm chiết khấu."))
+
+    with st.expander(t("계산 방식","Method","Phương pháp")):
+        st.write(t("최근 5개 결산 기준으로 ROE와 영업이익률, 매출과 순이익 성장률, 부채비율, 흑자 빈도와 순이익 변동성을 평가합니다.",
+                   "Up to five fiscal years of ROE, operating margin, revenue and earnings growth, debt ratio, profit frequency and earnings volatility.",
+                   "Tối đa 5 năm dữ liệu ROE, biên lợi nhuận hoạt động, tăng trưởng doanh thu và lợi nhuận, tỷ lệ nợ, tần suất có lãi và biến động lợi nhuận."))
+        st.write(t("할인율 = 1 − 비교 EV / 추정 EV. 할인율 0%는 50점, ±50%는 100점과 0점입니다. 가정에 따른 시나리오이며 투자 추천이 아닙니다.",
+                   "Discount = 1 − reference EV / estimated EV. Zero scores 50, +50% scores 100 and −50% scores 0, capped at both ends. Illustrative only.",
+                   "Chiết khấu = 1 − EV tham chiếu / EV ước tính. 0% được 50 điểm, +50% được 100 và −50% được 0. Chỉ mang tính minh họa."))
+    st.subheader(t("연간 실적","Annual results","Kết quả năm") + f" · {unit}")
+    table = data.set_index("year")[["revenue","operating","profit"]] / UNIT
+    table.columns = [t("매출","Revenue","Doanh thu"), t("영업이익","Operating profit","Lợi nhuận hoạt động"),
+                     t("순이익","Net income","Lợi nhuận ròng")]
+    table.index.name = t("연도","Year","Năm")
+    st.dataframe(table.iloc[::-1].round(1), width="stretch")
+    st.download_button(t("원본 CSV","Source CSV","CSV gốc"), path.read_bytes(), path.name)
+
+
+if __name__ == "__main__":
+    main()
