@@ -1,5 +1,6 @@
 import {get, put} from '@vercel/blob';
-import {gzipSync} from 'node:zlib';
+import {retry,scheduled} from '../retry.js';
+import {gzipSync,gunzipSync} from 'node:zlib';
 import codes from '../codes.js';
 
 const path = 'markets/daily-v2.json.gz';
@@ -38,34 +39,69 @@ async function scan(market) {
   return {rows,raw:codes[market].map(code=>found.get(code) || [code])};
 }
 
+const statusPath='markets/run-status.json';
+const now=()=>new Date().toISOString();
+const privateOptions={access:'private',allowOverwrite:true,addRandomSuffix:false};
+async function status() {
+  const item=await get(statusPath,{access:'private',useCache:false});
+  if (item) return new Response(item.stream).json();
+  const old=await get(path,{access:'private',useCache:false});
+  const stamp=old?JSON.parse(gunzipSync(await new Response(old.stream).arrayBuffer()).toString()).stamp:null;
+  return {lastSuccess:stamp,lastScheduledSuccess:null,state:'pending'};
+}
+async function record(run) {
+  await retry(()=>put(statusPath,JSON.stringify(run),{...privateOptions,contentType:'application/json'}));
+}
+
 export default async function handler(req,res) {
-  if(req.method!=='GET') return res.status(405).end();
-  const authorized = process.env.CRON_SECRET && req.headers.authorization === 'Bearer '+process.env.CRON_SECRET;
-  try {
-    if (!authorized) {
-      // First public read initializes the cache. Later writes are scheduler-only.
-      const old = await get(path,{access:'private',useCache:false});
-      if (old) {
-        res.setHeader('Cache-Control','public, s-maxage=300');
-        res.setHeader('Content-Type','application/gzip');
-        return res.send(Buffer.from(await new Response(old.stream).arrayBuffer()));
+  if (req.method!=='GET') return res.status(405).end();
+  const authorized=Boolean(process.env.CRON_SECRET &&
+    req.headers.authorization==='Bearer '+process.env.CRON_SECRET);
+  if (!authorized) {
+    try {
+      if (req.query.status==='1') {
+        res.setHeader('Cache-Control','public, s-maxage=60');
+        return res.json(await status());
       }
+      const old=await get(path,{access:'private',useCache:false});
+      if (!old) return res.status(503).end();
+      res.setHeader('Cache-Control','public, s-maxage=300');
+      res.setHeader('Content-Type','application/gzip');
+      return res.send(Buffer.from(await new Response(old.stream).arrayBuffer()));
+    } catch {return res.status(503).end();}
+  }
+  res.setHeader('Cache-Control','no-store');
+  const cron=scheduled(req,process.env.CRON_SECRET);
+  let run;
+  try {
+    const previous=await retry(status);
+    run={...previous,state:'running',started:now(),finished:null,attempts:0,source:cron?'cron':'manual'};
+    await record(run);
+    await retry(async attempt=>{
+      run.attempts=attempt;
+      const [kr,us]=await Promise.all([scan('KR'),scan('US')]);
+      const stamp=now();
+      const raw=gzipSync(JSON.stringify({stamp,fields,KR:kr.raw,US:us.raw}));
+      const zipped=gzipSync(JSON.stringify({stamp,KR:kr.rows,US:us.rows}));
+      const opts={...privateOptions,contentType:'application/gzip'};
+      await put('markets/inputs.json.gz',raw,opts);
+      await put(path,zipped,opts);
+      run.lastSuccess=stamp;
+      if (cron) run.lastScheduledSuccess=stamp;
+      run.counts={KR:kr.rows.length,US:us.rows.length};
+    });
+    run.state='success';
+    run.finished=now();
+    await record(run);
+    console.info('MSQ refresh',JSON.stringify(run));
+    return res.json(run);
+  } catch {
+    if(run) {
+      run.state='failed';
+      run.finished=now();
+      await record(run).catch(()=>{});
     }
-    const [kr,us] = await Promise.all([scan('KR'),scan('US')]);
-    const stamp = new Date().toISOString();
-    const KR=kr.rows, US=us.rows;
-    // Full data remains private. The public model feed only carries ratios.
-    const raw=gzipSync(JSON.stringify({stamp,fields,KR:kr.raw,US:us.raw}));
-    await put('markets/inputs.json.gz',raw,{access:'private',allowOverwrite:true,
-              addRandomSuffix:false,contentType:'application/gzip'});
-    const zipped = gzipSync(JSON.stringify({stamp,KR,US}));
-    await put(path,zipped,{access:'private',allowOverwrite:Boolean(authorized),addRandomSuffix:false,
-                           contentType:'application/gzip'});
-    if (authorized) return res.json({stamp,KR:KR.length,US:US.length});
-    res.setHeader('Content-Type','application/gzip');
-    return res.send(zipped);
-  } catch (e) {
-    console.error('Daily snapshot failed',e.name);
+    console.error('MSQ refresh failed',run?.attempts);
     return res.status(503).end();
   }
 }

@@ -35,6 +35,10 @@ class Screening(unittest.TestCase):
         self.assertTrue(result.score.is_monotonic_decreasing)
         self.assertTrue(result.discount.ge(10).all())
 
+    @patch("refresh.market_frame",side_effect=ValueError)
+    @patch("refresh.daily_frames",side_effect=ValueError)
+    @patch("accounts.provider_ready", return_value=False)
+    @patch("refresh.job_status", return_value={"state":"pending"})
     @patch("markets.quote", side_effect=ValueError)
     @patch("markets.enterprise", side_effect=ValueError)
     @patch("markets.supplement", side_effect=ValueError)

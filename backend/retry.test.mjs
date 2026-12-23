@@ -1,0 +1,15 @@
+import {retry,scheduled} from './retry.js';
+import assert from 'node:assert/strict';
+let attempts=0;
+const waits=[];
+assert.equal(await retry(async n=>{attempts++;if(n<3)throw Error();return 'ok'},async d=>waits.push(d)),'ok');
+assert.deepEqual(waits,[2000,8000]);
+assert.equal(attempts,3);
+attempts=0;
+await assert.rejects(()=>retry(async()=>{attempts++;throw Error()},async()=>{}));
+assert.equal(attempts,3);
+const headers={authorization:'Bearer test','user-agent':'vercel-cron/1.0'};
+assert(scheduled({headers},'test'));
+assert(!scheduled({headers},'other'));
+assert(!scheduled({headers:{authorization:'Bearer test'}},'test'));
+console.log('Retry and trigger tests passed');

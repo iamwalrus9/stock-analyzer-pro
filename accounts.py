@@ -17,7 +17,8 @@ class SyncError(Exception):
 
 
 def call(action, token="", **fields):
-    if action != "create" and not KEY.fullmatch(token):
+    if action not in ("create","exchange") and not (KEY.fullmatch(token) or
+            re.fullmatch(r"v1\.[A-Za-z0-9_.-]{40,1000}",token)):
         raise SyncError(401)
     try:
         result = requests.post(API + "/account", json=dict(action=action, **fields),
@@ -87,6 +88,46 @@ def poll():
             st.rerun()
 
 
+@st.cache_data(ttl=120, show_spinner=False)
+def provider_ready():
+    try:
+        return bool(requests.get(API+"/auth",timeout=4,allow_redirects=False).json()["firebase"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def identity_panel(t, link=False):
+    if not provider_ready():
+        st.caption(t("Google 로그인 · 이메일 복구 연결 대기 중",
+                     "Google login and email recovery pending setup",
+                     "Đang chờ thiết lập Google và khôi phục qua email"))
+        return
+    st.link_button(t("Google 인증 · 이메일 복구","Google verification · email recovery",
+                     "Xác minh Google · khôi phục email"),API.removesuffix("/api")+"/login.html")
+    st.caption(t("인증 창에서 발급받은 본인의 5분 코드를 입력하세요. 기존 키 계정은 키로 로그인한 뒤 연결해야 복구할 수 있습니다.",
+                 "Enter your own five-minute code. Link a key account while signed in before using recovery.",
+                 "Nhập mã 5 phút của bạn. Liên kết tài khoản khóa trước khi cần khôi phục."))
+    with st.form("link_identity" if link else "login_identity", clear_on_submit=True):
+        email = st.text_input(t("인증한 이메일","Verified email","Email đã xác minh"))
+        ticket = st.text_input(t("일회용 코드","One-time code","Mã một lần"),type="password")
+        sent = st.form_submit_button(t("현재 계정에 연결","Link this account","Liên kết tài khoản")
+                                     if link else t("인증 완료","Complete login","Hoàn tất đăng nhập"))
+    if sent:
+        try:
+            profile = call("exchange",st.session_state["_token"] if link else "",
+                           email=email.strip(),ticket=ticket.strip())
+            if link:
+                st.success(t("계정 연결 완료","Account linked","Đã liên kết"))
+            else:
+                st.session_state["_token"] = profile.pop("key")
+                apply(profile)
+                st.rerun()
+        except SyncError:
+            st.error(t("인증 정보, 연결 상태 또는 코드 만료를 확인하세요.",
+                       "Check your identity, link and code expiry.",
+                       "Kiểm tra thông tin, liên kết và thời hạn mã."))
+
+
 def account_panel(t):
     s = st.session_state
     if "_remote" in s:
@@ -95,9 +136,9 @@ def account_panel(t):
         with st.expander(t("내 계정 · 기기 동기화","Account · device sync","Tài khoản · đồng bộ"),
                          expanded=bool(s.get("_show_once") or s.get("_problem"))):
             if s.get("_show_once"):
-                st.warning(t("이 키를 비밀번호 관리자에 보관하세요. 닫으면 다시 표시되지 않으며 분실 시 복구할 수 없습니다.",
-                             "Save this key in a password manager. Once hidden it cannot be recovered.",
-                             "Lưu khóa trong trình quản lý mật khẩu. Không thể khôi phục sau khi ẩn."))
+                st.warning(t("이 키를 비밀번호 관리자에 보관하세요. 닫으면 다시 표시되지 않으며 사전에 이메일을 연결하지 않으면 복구할 수 없습니다.",
+                             "Save this key in a password manager. Link your email before losing the key.",
+                             "Lưu khóa trong trình quản lý mật khẩu. Liên kết email trước khi mất khóa."))
                 st.code(s["_token"],language=None)
                 if st.button(t("보관 완료 · 키 숨기기","Saved · hide key","Đã lưu · ẩn khóa")):
                     s.pop("_show_once")
@@ -109,6 +150,8 @@ def account_panel(t):
                 st.warning(t("동기화 실패 또는 다른 기기에서 변경됨. 새로 불러오면 저장하지 못한 변경을 버립니다.",
                              "Sync failed or a newer version exists. Reload discards unsaved edits.",
                              "Lỗi đồng bộ hoặc có bản mới. Tải lại sẽ bỏ thay đổi chưa lưu."))
+            if KEY.fullmatch(s["_token"]):
+                identity_panel(t,link=True)
             import_button(t)
             a,b = st.columns(2)
             a.button(t("서버에서 다시 불러오기","Reload from cloud","Tải lại"),on_click=submit,args=("get",))
@@ -119,6 +162,7 @@ def account_panel(t):
         st.caption(t("새 계정은 개인 로그인 키를 발급합니다. 다른 기기에도 같은 키를 입력하세요. 다른 사람과 공유하지 마세요.",
                      "New accounts use a private login key. Enter the same key on other devices. Never share it.",
                      "Tạo tài khoản để nhận khóa riêng. Dùng cùng khóa trên thiết bị khác. Không chia sẻ khóa."))
+        identity_panel(t)
         with st.form("login",clear_on_submit=True):
             token = st.text_input(t("개인 로그인 키","Private login key","Khóa đăng nhập"),type="password").strip()
             login = st.form_submit_button(t("로그인","Sign in","Đăng nhập"))

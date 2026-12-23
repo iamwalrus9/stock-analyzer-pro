@@ -19,6 +19,10 @@ class Dashboard(unittest.TestCase):
             self.assertEqual(coverage, w/100)
             self.assertEqual(np.isfinite(score), w >= 80)
 
+    @patch("refresh.market_frame",side_effect=ValueError)
+    @patch("refresh.daily_frames",side_effect=ValueError)
+    @patch("accounts.provider_ready", return_value=False)
+    @patch("refresh.job_status", return_value={"state":"pending"})
     @patch("markets.quote", side_effect=ValueError)
     @patch("markets.enterprise", side_effect=ValueError)
     @patch("markets.supplement", side_effect=ValueError)
@@ -44,6 +48,10 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(app.slider[1].value, 25)
 
 
+    @patch("refresh.market_frame",side_effect=ValueError)
+    @patch("refresh.daily_frames",side_effect=ValueError)
+    @patch("accounts.provider_ready", return_value=False)
+    @patch("refresh.job_status", return_value={"state":"pending"})
     @patch("markets.quote", return_value=(100, "2026-12-22", "Yahoo"))
     @patch("markets.enterprise", return_value=(5e12, "2026-12-22"))
     def test_auto_ev(self, *_):

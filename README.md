@@ -5,7 +5,7 @@ Python 3.10+ 환경에서 다음 명령으로 실행합니다.
 ```sh
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
-python -m unittest test_dashboard test_ranking test_unified test_sync
+python -m unittest test_dashboard test_ranking test_unified test_sync test_recovery
 ```
 
 app_v16.py도 같은 화면을 실행합니다. 기존 스캐너와 백테스트는 streamlit run legacy_app.py 로 실행합니다.
@@ -32,13 +32,23 @@ financial_data/*.csv의 OpenDART 결산 자료를 종목과 수정 시각별로 
 
 ## 계정과 동기화
 
-로그인 · 계정 만들기에서 새 계정을 생성합니다. 발급된 256비트 임의 키를 비밀번호 관리자에 보관하고 다른 기기에서 동일한 키로 로그인합니다. 키 자체가 계정 접근권입니다. 이메일 복구, 자동 로그인, 기기 간 브라우저 저장소 공유는 지원하지 않습니다. 개인 키는 URL, 로그, Git, 브라우저 로컬 저장소에 넣지 않습니다. 로그인 세션에서만 유지하며 공용 기기에서는 로그아웃합니다.
+로그인 · 계정 만들기에서 새 계정을 생성합니다. 발급된 256비트 임의 키를 비밀번호 관리자에 보관하고 다른 기기에서 동일한 키로 로그인합니다. 키 자체가 계정 접근권입니다. 이메일 연결 전에는 복구가 불가능합니다. 자동 로그인, 기기 간 브라우저 저장소 공유는 지원하지 않습니다. 개인 키는 URL, 로그, Git, 브라우저 로컬 저장소에 넣지 않습니다. 로그인 세션에서만 유지하며 공용 기기에서는 로그아웃합니다.
 
 서버는 키 해시로 비공개 Vercel Blob 문서를 조회합니다. 관심종목(최대 1,000개), 가중치 5개, 목표 배수만 저장합니다. 변경 시 저장하고 다른 기기의 변경은 60초 간격으로 확인합니다. 충돌 시 최근 버전을 불러온 후 다시 수정합니다. 게스트 목록을 가져와도 원래 브라우저 목록은 유지됩니다.
 
 ## 무접속 갱신 운영
 
 backend/는 mystockquant-v16-sync Vercel 배포 소스입니다. Node.js, private Blob 연결, 프로덕션 CRON_SECRET이 필요합니다. backend/vercel.json의 UTC 22:10 일정은 Hobby 기준 한국 시간 오전 7시대 매일 한 번 실행됩니다. 앱 접속이나 개인 PC 실행이 필요 없습니다. 양 시장 검증 통과 시에만 원본과 정규화 자료를 교체합니다. 비공개 원본에는 조회 가능한 가격, 결산·분기 지표와 EV가 포함되며 미제공 코드는 빈 행으로 보존합니다. 공개 피드는 공통 모델용 상대값만 제공합니다. 자동 갱신 대상은 등록된 종목 데이터입니다. 상장 목록 교체 시 backend/codes.js도 다시 생성해 배포해야 합니다.
+
+### 예약 실행 판정 및 장애 대응
+
+GET /api/daily?status=1은 최근 성공한 저장 시각(lastSuccess), 예약 성공 시각(lastScheduledSuccess), 최근 상태, 시도 횟수를 반환합니다. 기존 스냅샷을 읽거나 수동 갱신하는 것만으로 예약 성공이 기록되지 않습니다. CRON_SECRET 인증과 Vercel cron 사용자 에이전트를 함께 확인합니다. 예약 갱신은 2초, 8초 후에 재시도하며 최대 3회입니다. 사용자 접속 중 일괄 조회는 1초, 3초 후에 재시도합니다. 마지막 성공 데이터와 실행 시각은 실패 시 유지됩니다. backend/retry.test.mjs는 node --test로 검증합니다.
+
+### Google 로그인 및 이메일 복구 연결
+
+Firebase Authentication 무료 프로젝트의 웹 앱에서 Google 및 이메일 링크 로그인을 활성화하고 mystockquant-v16-sync.vercel.app을 승인 도메인에 추가합니다. Vercel 프로덕션 환경의 FIREBASE_PROJECT_ID와 FIREBASE_API_KEY를 해당 Firebase 웹 앱 설정으로 지정하고 서버를 재배포합니다. 인증 제공자가 준비되지 않으면 기존 키 로그인만 활성화됩니다. SESSION_SECRET은 계정 세션 전용이며 CRON_SECRET과 분리합니다.
+
+개인 키 사용자는 분실 전에 키 로그인 후 계정 메뉴에서 인증 이메일을 연결합니다. 인증 창에서 Google 또는 이메일 링크로 확인한 뒤 이메일과 5분 이내 일회용 코드를 앱에 입력합니다. 연결되지 않은 주소로 기존 계정을 복구할 수 없습니다. 인증 성공 시 12시간 세션을 발급하며 기존 개인 키는 노출하지 않습니다.
 
 ## 이전 버전 사용법 (legacy_app.py)
 

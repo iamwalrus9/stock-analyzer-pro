@@ -9,7 +9,7 @@ import streamlit as st
 
 from quality_engine import DEFAULT_WEIGHTS
 from ranking import FACTORS, evaluate
-from refresh import current, pulse
+from refresh import current, pulse, show_updates
 from screen_ui import snapshot, render
 from watchlist import favorites
 from accounts import account_panel, cloud_favorites, save_weights
@@ -99,9 +99,7 @@ def main():
         favorites(t, code, name(code), mode == 0)
     universe, failures, window = current(snapshot())
     pulse(window)
-    stamps = " · ".join(f"{m} {rows['asof'].iloc[0]}" for m,rows in universe.groupby("market"))
-    st.caption(t("TradingView 전 종목 · 15분 자동 갱신", "TradingView markets · every 15 min",
-                 "TradingView · mỗi 15 phút") + f" · {stamps} UTC")
+    show_updates(universe,t)
     if failures:
         st.warning(", ".join(failures) + " · " + t("조회 실패로 저장 자료 표시",
                     "Refresh failed, showing saved data", "Lỗi cập nhật, dùng dữ liệu đã lưu"))
