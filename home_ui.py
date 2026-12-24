@@ -60,13 +60,12 @@ def holding_examples(path=None):
 
 
 def home_content(t,weights,target):
-    st.subheader(t("보유기간별 전략 성과","Returns by holding period","Hiệu quả theo thời gian nắm giữ"))
+    st.subheader(t("보유기간별 평균 수익률","Average return by holding period","Lợi nhuận trung bình theo thời gian giữ"))
     st.caption(t("10년 가격 신호 연구 · 한·미 현재 후보군 · 완료 거래 평균 수익률",
                  "10-year price-signal study · current KR/US candidates · mean closed-trade return",
                  "Nghiên cứu tín hiệu giá 10 năm · ứng viên KR/US hiện tại · lợi nhuận TB giao dịch đã đóng"))
     try:
         demo=holding_examples()
-        risk=performance_examples()
     except (OSError,ValueError,KeyError,TypeError):
         st.info(t("검증된 연구자료를 불러올 수 없습니다.","Verified research is unavailable.","Không thể tải kết quả kiểm định."))
         return
@@ -93,15 +92,9 @@ def home_content(t,weights,target):
     st.caption(t("개별 완료 거래의 과거 평균이며 포트폴리오 연복리 수익률이 아닙니다. 현재 후보군의 선택·생존 편향이 있습니다.",
                  "Historical mean of individual closed trades, not portfolio CAGR. Current-candidate selection and survivorship bias apply.",
                  "Trung bình giao dịch đã đóng trong quá khứ, không phải CAGR danh mục. Có thiên lệch chọn mẫu và sống sót."))
-    late=risk[risk.days.eq(756)]
-    lagging=late[late.cagr.lt(late.benchmark_cagr)]
-    if not lagging.empty:
-        markets=t("한국·미국" if len(lagging)==2 else ("한국" if lagging.iloc[0].market=="KR" else "미국"),
-                  "KR and US" if len(lagging)==2 else ("KR" if lagging.iloc[0].market=="KR" else "US"),
-                  "KR và US" if len(lagging)==2 else ("KR" if lagging.iloc[0].market=="KR" else "US"))
-        st.caption(t(f"36개월 포트폴리오 성과는 {markets}에서 시장 ETF보다 낮았습니다.",
-                     f"36-month portfolio performance trailed the market ETF in {markets}.",
-                     f"Danh mục 36 tháng thấp hơn ETF thị trường tại {markets}."))
+    st.caption(t("기존 3,000억 원 기준 후보 연구입니다. 시장 대비 우위나 새로운 500억 원 기준의 성과를 입증하지 않습니다.",
+                 "Study of prior KRW 300bn candidates; does not establish market outperformance or results of the new KRW 50bn threshold.",
+                 "Nghiên cứu ứng viên theo ngưỡng 300 tỷ KRW cũ; chưa chứng minh vượt thị trường hay kết quả của ngưỡng 50 tỷ KRW mới."))
     st.caption(t("MyStockQuant Line 자체의 과거 보유 성과는 시점별 재무·자본구조 검증이 완료된 후 별도로 표시합니다.",
                  "Historical MyStockQuant Line holding performance will be shown separately after point-in-time financial and capital-structure validation.",
                  "Hiệu quả nắm giữ theo MyStockQuant Line sẽ hiển thị riêng sau khi xác minh dữ liệu tại từng thời điểm."))
