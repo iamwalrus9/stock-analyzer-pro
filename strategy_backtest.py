@@ -102,7 +102,17 @@ def price_history(symbol):
     d=d[["Open","High","Low","Close"]].apply(pd.to_numeric,errors="coerce").dropna()
     d=d[(d>0).all(axis=1)]
     d.index=pd.to_datetime(d.index).tz_localize(None).normalize()
-    return d[~d.index.duplicated(keep="last")].sort_index()
+    d=d[~d.index.duplicated(keep="last")].sort_index()
+    return completed_history(d,symbol)
+
+def completed_history(d,symbol,now=None):
+    # Same conservative calendar cutoff as the candidate scanner. Exclude today's
+    # bar even after the close because an intraday partial bar may remain cached.
+    tz="Asia/Seoul" if symbol.endswith((".KS",".KQ")) else "America/New_York"
+    local=pd.Timestamp.now(tz=tz) if now is None else pd.Timestamp(now)
+    if local.tzinfo is not None:
+        local=local.tz_convert(tz)
+    return d.loc[d.index<pd.Timestamp(local.date())]
 
 def render_backtest(t,code,name,symbol):
     st.subheader(t("10년 전략 백테스트","10-year strategy backtest","Kiểm định chiến lược 10 năm"))
