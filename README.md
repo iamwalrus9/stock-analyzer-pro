@@ -138,3 +138,21 @@ GitHub 저장소의 루트에 `legacy_app.py`, `scanner.py`, `requirements.txt`,
   The existing 3 DART annual CSVs have dated receipts but do not establish
   historical cap/status or verified as-filed revision archives. No full
   point-in-time performance is claimed until suitable historical data are supplied.
+
+### v16.9 — MyStockQuant Line, 10-year valuation landing page
+
+- The default valuation page shows the market quote, modeled per-share value,
+  and the price discount/premium, followed by the fixed, scroll-friendly
+  10-year chart of weekly split-adjusted (not dividend-adjusted) closing prices.
+- Modeled price = (annual operating profit × target EV multiple −
+  (current EV − current market cap)) / (current market cap / reference quote).
+  Market cap, EV and reference quote are from one same-currency source; the
+  current capital structure and equivalent equity units remain fixed over all years.
+- The past value line is a retrospective annual-fiscal-end scenario, not an
+  as-filed historical estimate or a backtest. Missing annual financial periods,
+  nonpositive operating income or modeled equity, stale quotes/financials and
+  insufficient market-cap data are not fabricated. Financial-sector and excluded
+  instruments require a separate model. The chart uses a fixed 10-year window
+  even when available data cover fewer years.
+- Existing ranking, score, manual EV override, risk and technical backtests are
+  unchanged. The per-share price gap and shared EV discount have different denominators.
