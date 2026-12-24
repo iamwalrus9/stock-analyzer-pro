@@ -20,13 +20,19 @@ export default function({data, parentElement, setTriggerValue}) {
   const read=()=>clean(JSON.parse(localStorage.getItem(key)||'[]'));
   const save=items=>localStorage.setItem(key,JSON.stringify(items));
   function render() {
-    const wasOpen=root.querySelector('details')?.open || false;
+    const wasOpen=root.querySelector('details')?.open ?? Boolean(data.expanded);
     root.replaceChildren();
     try {
       const items=read();
       const details=node('details',''); details.open=wasOpen;
       node('summary',data.title+' · '+items.length+'/'+LIMIT,details);
       if (!items.length) {node('small',data.empty,details); return;}
+      const recent=node('div','',details); recent.className='recent';
+      for (const item of items.slice(0,5)) {
+        const chip=node('button',item.name.slice(0,32),recent);
+        chip.title=item.code+' · '+item.name;
+        chip.onclick=()=>setTriggerValue('open',item.code);
+      }
       const actions=node('div','',details); actions.className='actions';
       const select=node('select','',actions); select.setAttribute('aria-label',data.title);
       for (const item of items) {const option=node('option',item.code+' · '+item.name,select); option.value=item.code;}
