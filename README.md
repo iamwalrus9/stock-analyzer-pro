@@ -196,3 +196,18 @@ button group; keep the existing view state for stock links and search history.
 The logo and language selector share a compact header. Ranking and Screener
 omit the redundant company search widget while preserving the last selected
 company for return to Valuation or Backtest.
+
+### v17.4 — Results-first public experience
+
+The home page displays the saved 12/24/36-month completed-trade mean returns,
+win rates and sample sizes from the full ten-year Strategy A price-signal
+study. All three preset horizons must be present. Results are retrospective
+fixed-current-candidate research, not a portfolio CAGR or a verified
+MyStockQuant Line holding strategy. The public landing page and valuation
+view omit detailed scoring equations; the detailed research view retains
+benchmark, drawdown, transaction-cost and sample limitations. The landing
+page also discloses the 36-month benchmark shortfall and selection bias.
+Next priority: validate actual valuation-line entries using historical
+as-of filings, share/capital structure, listing-status and tradable
+total-return data. Do not market today's retrospectively reconstructed
+valuation line as a historical trading strategy until that validation exists.
