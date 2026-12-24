@@ -98,3 +98,24 @@ GitHub 저장소의 루트에 `legacy_app.py`, `scanner.py`, `requirements.txt`,
   ≥20 trades. The derived aggregate CSV snapshot is fixed to its labeled date,
   candidates and costs; current filters do not modify it. No raw vendor prices
   are committed to the repository.
+
+### v16.6 — Portfolio and downside-risk lab
+- Compare baseline time exits with predeclared fixed and trailing stops (short
+  5/10%, medium/long 15/25% fixed and 20% trailing) and MA200 downward crosses.
+  A trigger is observed at the completed close and filled at the next available
+  open; gaps can exceed the stop. No same-close or assumed intraday stop fill.
+- Independently funded sleeves start with equal capital per eligible stock,
+  including sleeves with no signals. No rebalancing, leverage, interest, FX,
+  taxes, or impact/slippage beyond the stated transaction fee. Daily market
+  value and idle cash form the portfolio curve; KR and US are never pooled.
+- Static initial strategy allocations of 100%, 70%, 50% are compared to the
+  same initial capital allocation in the local ETF and in passive buy-and-hold
+  of the identical eligible candidate stocks. The remainder stays uninvested.
+  Passive and strategy valuation both include estimated liquidation fees.
+- Portfolio CAGR, MDD, Calmar, exposure, number of completed trades and wins,
+  changes vs time-only exit, ETF excess and same-stock passive excess are
+  distinct measures. Trade averages are not portfolio returns.
+- Full ten years, disjoint earlier six and recent four years remain exploratory
+  for today's screened candidates, not point-in-time or independent validation.
+  Derived snapshots include market-specific coverage, date and fees, never raw
+  vendor prices. Single-stock exit comparisons reuse existing downloaded prices.
