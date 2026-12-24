@@ -156,3 +156,23 @@ GitHub 저장소의 루트에 `legacy_app.py`, `scanner.py`, `requirements.txt`,
   even when available data cover fewer years.
 - Existing ranking, score, manual EV override, risk and technical backtests are
   unchanged. The per-share price gap and shared EV discount have different denominators.
+
+### v17.0 — Search-first home and bottom navigation
+
+- Default page is a clean search-first home, not a preselected company's quote.
+  It provides a bilingual company/ticker search, editable weight explanation and
+  saved 10-year Strategy A examples for both KR/US and 24/36-month holds.
+  The examples include ETF and identical-stock buy-and-hold benchmarks, MDD,
+  completed-trade win rate, sample size and costs. They are fixed retrospective
+  research, not valuation-line performance or live forward-validated results.
+- Fixed five-item bottom navigation separates Home, Valuation, country Ranking,
+  Screener and Backtest. Ranking shows KR or US only, using standard quality 60
+  and EV discount 10 thresholds. Screener supports custom market/quality/
+  discount thresholds and technical A/B/C scanning; unverified financial data
+  do not count as qualified screening candidates.
+- Backtest now has separate single-stock and portfolio-research views; saved
+  multi-track, risk and point-in-time audit functions remain available.
+- Browser-local history retains existing storage key and latest 100 distinct
+  stocks. Recent five shortcuts plus full-history dropdown, explicit lookup
+  events only. All three interface languages remain. Vietnam exchange data
+  are not connected.
