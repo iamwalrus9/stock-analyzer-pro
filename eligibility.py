@@ -3,7 +3,8 @@ import re
 import numpy as np
 import pandas as pd
 
-MIN_CAP_KRW=300_000_000_000
+MIN_CAP_KRW=50_000_000_000
+SMALL_CAP_KRW=300_000_000_000
 MIN_ROE=5.0
 MAX_DEBT=2.0
 KR_NON_EQUITY=r"(?:스팩|기업인수목적|관리종목|우선주|(?:\d)?우(?:[BC])?$|ETF)"
