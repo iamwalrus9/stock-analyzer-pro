@@ -34,7 +34,7 @@ class OperatorUI(unittest.TestCase):
     def test_public_ranking_never_fetches_status(self,status,*_):
         app=AppTest.from_file("app.py",default_timeout=30).run()
         for mode in (1,3):
-            app.radio(key="view").set_value(mode).run()
+            app.segmented_control(key="view").set_value(mode).run()
             self.assertFalse(app.exception)
             captions=" ".join(x.value for x in app.caption)
             for label in ("화면 데이터 · 15분 갱신","마지막 예약 성공","무접속 데이터 최종 저장"):
