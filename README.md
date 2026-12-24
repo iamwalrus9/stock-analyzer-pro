@@ -79,3 +79,22 @@ GitHub 저장소의 루트에 `legacy_app.py`, `scanner.py`, `requirements.txt`,
 
 **주의:** 순위 점수는 현재 조건 충족 정도에 대한 설명용 휴리스틱입니다. 미래 수익률 예측이나 투자 추천이 아닙니다. 고정 종목 목록은 생존자 편향이 있으므로 후속 단계에서 당시 시점의 구성 종목으로 재검증해야 합니다.
 
+
+### v16.5 — Three-track research lab
+- Fixed baseline signals retained. Experimental short rules add previous-session
+  market ETF MA200 regime, with optional ≥1.2× previous 20-day median volume.
+  Long/medium alternatives: A with market regime, A with MA50 confirmation
+  within 20 sessions, D (52-week drawdown recovery) and E (rising MA200 breakout).
+  D/E are separate experiments, not A/B/C's stochastic gate.
+- Net per-trade returns compared with the adjusted-open entry/exit return
+  of the relevant market proxy (SPY / KODEX 200), using the same fee.
+  Benchmark matches unavailable on exact dates are omitted and coverage is reported.
+- Earlier six years and recent four years are disjoint windows, with separate
+  cash starts and only completed trades counted. These are historical checks,
+  not untouched out-of-sample validation. Today's candidate list still introduces
+  survivorship/selection bias and does not contain point-in-time financials.
+- Aggregate ranks require ≥20 trades and ≥5 active stocks; ETF-excess ranks
+  additionally require ≥80% matching trade coverage. Individual stock ranks require
+  ≥20 trades. The derived aggregate CSV snapshot is fixed to its labeled date,
+  candidates and costs; current filters do not modify it. No raw vendor prices
+  are committed to the repository.
