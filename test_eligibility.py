@@ -7,13 +7,13 @@ from ranking import features
 class Gates(unittest.TestCase):
     def data(self):
         return pd.DataFrame([dict(code="005930",name="삼성전자",market="KR",currency="KRW",kind="stock",
-             sector="Technology",cap=3e11,roe=5,operating=100,equity=100,liabilities=200,halted=False,
+             sector="Technology",cap=5e10,roe=5,operating=100,equity=100,liabilities=200,halted=False,
              price=100,ev=100,revenue=400,profit=10,sales_growth=5,profit_growth=5,fy=2025,
              bar=pd.Timestamp("2026-12-23",tz="UTC").timestamp())])
     def test_boundaries(self):
         d=self.data()
         self.assertEqual(assess_quality(d).gate.iloc[0],"pass")
-        for col,value,expected in [("cap",3e11-1,"market_cap"),("roe",4.99,"roe"),("operating",0,"operating_loss"),
+        for col,value,expected in [("cap",5e10-1,"market_cap"),("roe",4.99,"roe"),("operating",0,"operating_loss"),
                                    ("liabilities",201,"debt"),("roe",np.nan,"missing"),("sector","","missing"),
                                    ("cap",np.nan,"missing"),("name","삼성전자우","instrument"),("name","기업인수목적","instrument"),
                                    ("halted",True,"halted")]:
@@ -22,7 +22,7 @@ class Gates(unittest.TestCase):
         d=self.data().assign(sector="Finance",liabilities=1000)
         self.assertEqual(assess_quality(d).gate.iloc[0],"finance")
     def test_us_fx(self):
-        d=self.data().assign(market="US",currency="USD",cap=2e8,name="Example")
+        d=self.data().assign(market="US",currency="USD",cap=3.5e7,name="Example")
         self.assertEqual(assess_quality(d,None).gate.iloc[0],"missing")
         self.assertEqual(assess_quality(d,1500).gate.iloc[0],"pass")
         self.assertEqual(assess_quality(d,1400).gate.iloc[0],"market_cap")
