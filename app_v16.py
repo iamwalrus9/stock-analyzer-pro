@@ -10,7 +10,7 @@ import streamlit as st
 from quality_engine import DEFAULT_WEIGHTS
 from ranking import FACTORS, evaluate
 from refresh import current, pulse, show_updates
-from screen_ui import snapshot, render
+from screen_ui import snapshot, render, render_research
 from watchlist import favorites
 from company_search import search_label
 from search_history import history_panel, mark_visit
@@ -19,6 +19,7 @@ from display_units import financial_display, money_scale, table_unit
 from eligibility import FINANCE, gate_frame
 from accounts import account_panel, cloud_favorites, save_weights
 from value_line import render_value_line, recent_quote, positive
+from home_ui import intro, home_content
 
 ROOT = Path(__file__).resolve().parent / "financial_data"
 NAMES = {"005930": ("삼성전자", "Samsung Electronics"),
@@ -50,7 +51,7 @@ def reset_weights():
 def main():
     st.set_page_config(page_title="MyStockQuant", layout="wide")
     st.markdown("""<style>
-    .block-container{max-width:1180px;padding-top:3.7rem}
+    .block-container{max-width:1180px;padding-top:3.3rem;padding-bottom:7rem}
     .brand{color:#087d70;font:bold 21px system-ui;letter-spacing:-.7px}
     .hero{background:#0b303b;color:white;border-radius:18px;padding:24px;
     display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
@@ -64,33 +65,88 @@ def main():
     .st-key-msq_value_chart [data-testid="stPlotlyChart"]{
         pointer-events:none;user-select:none;-webkit-user-select:none;
     }
-    @media(max-width:640px){.block-container{padding:3.6rem 1rem 2rem}
-    .hero{padding:16px}.hero section{width:100%}}
-    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v16.9</span></div>""", unsafe_allow_html=True)
-    left, right = st.columns([2, 1])
-    languages = ["한국어", "English", "Tiếng Việt"]
-    lang = languages.index(right.selectbox("Language", languages))
+    .msq-home-title{text-align:center;padding:30px 8px 7px}
+    .msq-home-title h1{font:750 clamp(34px,6vw,56px) system-ui;letter-spacing:-2px;color:#087d70;margin:0 0 8px}
+    .msq-home-title p{font-size:clamp(15px,2vw,20px);opacity:.85;margin:0}
+    .st-key-home_search{max-width:720px;margin:0 auto 12px}
+    .st-key-home_search [data-baseweb="select"]{border-radius:26px;min-height:52px}
+    .msq-factor-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+    .msq-factor{border:1px solid #829fae44;border-radius:12px;padding:14px 11px;min-width:0}
+    .msq-factor strong{font:700 25px system-ui;color:#0da78a;display:block}
+    .msq-factor b,.msq-factor small{display:block;overflow-wrap:anywhere}
+    .msq-factor small{opacity:.75;margin-top:4px}
+    /* Fixed, accessible native navigation, separated from page content. */
+    .st-key-bottom_nav{position:fixed!important;bottom:0;left:0;right:0;width:100%!important;
+      z-index:1000;background:var(--background-color,#fff);border-top:1px solid #829fae55;
+      box-shadow:0 -4px 20px #102b3620;padding:6px 12px calc(8px + env(safe-area-inset-bottom));
+      margin:0!important}
+    .st-key-bottom_nav [data-testid="stRadio"]{max-width:820px;margin:0 auto;width:100%}
+    .st-key-bottom_nav [role="radiogroup"]{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px!important}
+    .st-key-bottom_nav label[data-baseweb="radio"]{justify-content:center;min-height:45px;margin:0!important;
+      padding:7px 2px;border-radius:9px;min-width:0;text-align:center;font-weight:600}
+    .st-key-bottom_nav label[data-baseweb="radio"]:has(input:checked){background:#0da78a22;color:#087d70}
+    .st-key-bottom_nav label[data-baseweb="radio"] > div:first-child{
+      width:0!important;height:0!important;min-width:0!important;flex-shrink:0;opacity:0;margin:0!important}
+    .st-key-bottom_nav label[data-baseweb="radio"]:focus-within{outline:2px solid #0da78a;outline-offset:1px}
+    @media(max-width:640px){.block-container{padding:3rem 1rem 7rem}
+    .hero{padding:16px}.hero section{width:100%}
+    .msq-home-title{padding-top:18px}
+    .msq-factor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .st-key-bottom_nav{padding-inline:4px}
+    .st-key-bottom_nav label[data-baseweb="radio"]{font-size:12px;line-height:1.2}
+    .st-key-bottom_nav label[data-baseweb="radio"] p{font-size:12px}
+    }
+    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.0</span></div>""", unsafe_allow_html=True)
+    languages=["한국어","English","Tiếng Việt"]
+    _,lang_col=st.columns([3,1])
+    lang=languages.index(lang_col.selectbox("Language",languages,key="language",label_visibility="collapsed"))
 
-    def t(ko, en, vi):
-        return (ko, en, vi)[lang]
+    def t(ko,en,vi):
+        return (ko,en,vi)[lang]
 
     account_panel(t)
-    directory = markets.listings()
-
+    directory=markets.listings()
+    codes=list(directory)
     def name(code):
+        if not code or code not in directory:
+            return ""
         if code in NAMES:
-            return NAMES[code][int(lang != 0)]
+            return NAMES[code][int(lang!=0)]
         return directory[code][0]
 
-    codes = list(directory)
-    code = left.selectbox(t("기업 검색", "Company", "Doanh nghiệp"), codes,
-                          key="company", index=codes.index("005930"), format_func=lambda k: search_label(k, directory), on_change=mark_visit)
-    st.caption(f"KIND + Nasdaq Trader · {len(codes):,} · {markets.listing_date()}")
-    mode = st.radio(t("화면","View","Trang"), [0,1,2], horizontal=True, label_visibility="collapsed",
-                    format_func=lambda x: [t("가치평가","Valuation","Định giá"),
-                                           t("스크리너 · 랭킹","Screener & ranking","Lọc và xếp hạng"),
-                                           t("백테스트","Backtest","Kiểm định")][x],
-                    key="view")
+    pages={4:t("홈","Home","Trang chủ"),0:t("가치평가","Valuation","Định giá"),
+           1:t("랭킹","Ranking","Xếp hạng"),3:t("스크리너","Screener","Bộ lọc"),
+           2:t("백테스트","Backtest","Kiểm định")}
+    st.session_state.setdefault("view",4)
+    with st.container(key="bottom_nav"):
+        mode=st.radio(t("페이지","Page","Trang"),[4,0,1,3,2],horizontal=True,
+                      label_visibility="collapsed",format_func=pages.get,key="view",width="stretch")
+
+    def pick_company():
+        if st.session_state.get("company") in directory:
+            mark_visit()
+            if st.session_state.get("view")!=2:
+                st.session_state.view=0
+    def open_from_home():
+        if st.session_state.get("company") in directory:
+            mark_visit()
+            st.session_state.view=0
+    if mode==4:
+        intro(t)
+    with st.container(key="home_search" if mode==4 else "company_search"):
+        if mode==4:
+            search_col,button_col=st.columns([5,1])
+        else:
+            search_col=st.container()
+        code=search_col.selectbox(t("종목 검색","Search stocks","Tìm cổ phiếu"),codes,index=None,key="company",
+            format_func=lambda k:search_label(k,directory),on_change=pick_company,
+            label_visibility="collapsed" if mode==4 else "visible",
+            placeholder=t("기업명 · 한글/영문 · 티커 검색","Search a company name or ticker","Tìm tên công ty hoặc mã"))
+        if mode==4:
+            button_col.button(t("분석","Analyze","Phân tích"),key="home_analyze",type="primary",
+                              disabled=code is None,on_click=open_from_home,width="stretch")
+    if mode==4:
+        st.caption(t("한국 · 미국 종목 검색","Search South Korean and US securities","Tìm cổ phiếu Hàn Quốc và Hoa Kỳ")+f" · {len(codes):,}")
     labels = [t("수익성","Profitability","Khả năng sinh lời"),
               t("성장성","Growth","Tăng trưởng"),
               t("재무 건전성","Financial strength","Sức khỏe tài chính"),
@@ -107,25 +163,45 @@ def main():
             weights[key] = st.slider(label, 0, 100, key=key,on_change=save_weights)
 
     def saved_panels():
+        selected=code or ""
         if "_token" in st.session_state:
-            cloud_favorites(t, code, mode==0, lambda k: name(k) if k in directory else k)
+            cloud_favorites(t,selected,mode==0 and bool(code),lambda k:name(k) if k in directory else k)
         else:
-            favorites(t, code, name(code), mode == 0)
-        history_panel(t, code, name(code))
-    if mode:
+            favorites(t,selected,name(code),mode==0 and bool(code))
+        history_panel(t,selected,name(code),expanded=mode==4)
+    if mode==4:
         saved_panels()
-    if mode == 2:
-        render_backtest(t, code, name(code), markets.yahoo_symbol(code, directory[code][1]))
+        home_content(t,weights,multiple)
+        return
+    if mode==2:
+        bt_mode=st.radio(t("검증 방식","Research view","Loại kiểm định"),["single","batch"],horizontal=True,
+                          format_func=lambda k:t("개별 종목","Single stock","Một cổ phiếu") if k=="single" else t("전체 전략 연구","Portfolio research","Nghiên cứu danh mục"),
+                          key="backtest_view")
+        if bt_mode=="single":
+            if code is None:
+                st.info(t("검색창에서 검증할 종목을 선택하세요.","Choose a stock in the search field.","Chọn cổ phiếu cần kiểm định."))
+            else:
+                render_backtest(t,code,name(code),markets.yahoo_symbol(code,directory[code][1]))
+            saved_panels()
+            return
+    if mode==0 and code is None:
+        st.info(t("검색창에서 기업을 선택하면 10년 가치평가가 표시됩니다.",
+                  "Select a company to view its 10-year valuation.",
+                  "Chọn doanh nghiệp để xem định giá 10 năm."))
+        saved_panels()
         return
     universe, failures, window = current(snapshot())
     pulse(window)
-    if mode:
+    if mode!=0:
         show_updates(universe,t)
-    if failures and mode:
-        st.warning(", ".join(failures) + " · " + t("조회 실패로 저장 자료 표시",
-                    "Refresh failed, showing saved data", "Lỗi cập nhật, dùng dữ liệu đã lưu"))
-    if mode:
-        render(t, labels, weights, multiple, universe)
+        if failures:
+            st.warning(", ".join(failures) + " · " + t("조회 실패로 저장 자료 표시",
+                        "Refresh failed, showing saved data", "Lỗi cập nhật, dùng dữ liệu đã lưu"))
+        if mode==2:
+            render_research(t,weights,multiple,universe)
+        else:
+            render(t,labels,weights,multiple,universe,page="screen" if mode==3 else "ranking")
+        saved_panels()
         return
     selected_data=gate_frame(universe[universe.code == code])
     gate=selected_data.gate.iloc[0] if not selected_data.empty else "missing"
