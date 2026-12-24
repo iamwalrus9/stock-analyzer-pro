@@ -60,7 +60,7 @@ def favorites(t, code, name, detail):
                   } catch {node('small',data.error)}
                 };
               }
-              node('small',data.label+' · '+items.length);
+              if (items.length) node('small',data.label);
               for (const item of items) {
                 const btn=node('button',item.code+' · '+item.name.slice(0,22));
                 btn.title=item.name;
@@ -80,6 +80,6 @@ def favorites(t, code, name, detail):
         code=code, name=name, detail=detail,
         add=t("관심종목 추가","Save stock","Thêm theo dõi"),
         remove=t("관심종목 삭제","Remove stock","Bỏ theo dõi"),
-        label=t("이 브라우저의 관심종목","Saved in this browser","Đã lưu trong trình duyệt"),
-        error=t("브라우저 저장소를 확인하세요.","Browser storage unavailable.","Không thể lưu trên trình duyệt.")))
+        label=t("관심종목","Favorites","Theo dõi"),
+        error=t("관심종목을 저장할 수 없습니다.","Unable to save favorites.","Không thể lưu danh sách.")))
 

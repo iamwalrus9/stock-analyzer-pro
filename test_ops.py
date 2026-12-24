@@ -64,6 +64,8 @@ class OperatorUI(unittest.TestCase):
             self.assertFalse(app.exception)
             current.assert_not_called()
             job.assert_not_called()
+            self.assertTrue(any("저장 및 동기화" in x.value for x in app.subheader))
+            self.assertTrue(any("v17.7" in x.value for x in app.caption))
             app.button(key="ops_check").click().run()
             current.assert_called_once()
             job.assert_called_once()

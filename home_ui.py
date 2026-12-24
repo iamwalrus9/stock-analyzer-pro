@@ -61,7 +61,7 @@ def holding_examples(path=None):
 
 
 def home_content(t,weights,target):
-    st.subheader(t("평균 수익률","Average return","Lợi nhuận trung bình"))
+    st.subheader(t("전략 평균 수익률","Strategy average return","Lợi nhuận trung bình chiến lược"))
     try:
         demo=holding_examples()
     except (OSError,ValueError,KeyError,TypeError):
@@ -82,13 +82,13 @@ def home_content(t,weights,target):
     n=int(first["companies"])
     stamp=first["asof"]
     fee=f'{first["fee_bps"]/100:.2f}%'
-    st.caption(t(f"과거 백테스트 · {n}종목 · {stamp} · 편도 비용 {fee}",
-                 f"Backtest · {n} stocks · {stamp} · Cost {fee}/side",
-                 f"Kiểm định quá khứ · {n} mã · {stamp} · Phí {fee}/chiều"))
-    st.caption(t("기술적 전략의 완료 거래 평균 · 기존 시총 3,000억 원 기준. 표본 편향 및 세금·슬리피지·환율 미반영. 실제 투자·가치선 수익률이 아닙니다.",
+    st.caption(t(f"과거 A전략 · {n}종목 · {stamp} · 편도 비용 {fee}",
+                 f"Historical strategy A · {n} stocks · {stamp} · Cost {fee}/side",
+                 f"Chiến lược A trong quá khứ · {n} mã · {stamp} · Phí {fee}/chiều"))
+    st.caption(t("완료 거래 평균 · 기존 시총 3,000억 원 기준. 표본 편향 가능. 실제 투자·가치선 수익률이 아닙니다. 세금·슬리피지·환율 미반영.",
                  "Mean closed trade of a technical strategy · prior KRW 300bn cap screen. Sample bias; taxes, slippage and FX excluded. Not realized or valuation-line returns.",
                  "Lợi nhuận TB giao dịch đã đóng của chiến lược kỹ thuật · ngưỡng vốn hóa 300 tỷ KRW cũ. Lệch mẫu; chưa gồm thuế, trượt giá và tỷ giá. Không phải lợi nhuận thực tế hay đường định giá."))
-    st.button(t("전체 검증 · 위험 확인","Full results & risk","Toàn bộ kết quả và rủi ro"),key="home_research",on_click=open_research)
+    st.button(t("검증 결과 자세히","View backtest details","Xem chi tiết kiểm định"),key="home_research",on_click=open_research)
 
 def open_research():
     st.session_state.view=2

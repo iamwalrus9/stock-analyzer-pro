@@ -1,0 +1,244 @@
+market,code,name,days,trades,wins,avg
+KR,000240,한국앤컴퍼니,252,6,2,15.6982179502
+KR,000240,한국앤컴퍼니,504,4,3,30.0033365594
+KR,000240,한국앤컴퍼니,756,3,2,47.2657243807
+KR,000990,DB하이텍,252,5,3,38.3968363106
+KR,000990,DB하이텍,504,3,3,95.3843675783
+KR,000990,DB하이텍,756,2,2,86.0352579185
+KR,001060,JW중외제약,252,8,5,16.0706153037
+KR,001060,JW중외제약,504,4,2,-3.9311888757
+KR,001060,JW중외제약,756,2,1,-13.5371544940
+KR,005430,한국공항,252,6,5,20.5364380475
+KR,005430,한국공항,504,3,2,19.1324699768
+KR,005430,한국공항,756,2,2,46.3101266963
+KR,007340,DN오토모티브,252,4,3,60.8682982404
+KR,007340,DN오토모티브,504,3,3,101.3422258937
+KR,007340,DN오토모티브,756,2,2,57.8587524068
+KR,007700,F&F 홀딩스,252,6,3,15.6760612087
+KR,007700,F&F 홀딩스,504,3,2,34.1306240557
+KR,007700,F&F 홀딩스,756,2,0,-58.0583911462
+KR,009970,영원무역홀딩스,252,2,0,-12.0370151418
+KR,009970,영원무역홀딩스,504,2,2,14.1341922043
+KR,009970,영원무역홀딩스,756,2,1,58.9722238845
+KR,013030,하이록코리아,252,3,1,-0.8179550483
+KR,013030,하이록코리아,504,2,1,-6.7244839734
+KR,013030,하이록코리아,756,2,1,23.7762860756
+KR,017960,한국카본,252,3,2,7.4223864027
+KR,017960,한국카본,504,2,2,25.9937892389
+KR,017960,한국카본,756,2,2,157.4620219868
+KR,018290,브이티,252,5,2,-0.0041922411
+KR,018290,브이티,504,2,1,45.5180865510
+KR,018290,브이티,756,2,2,104.2950603848
+KR,030190,NICE평가정보,252,4,2,1.6766831790
+KR,030190,NICE평가정보,504,3,2,38.2464806260
+KR,030190,NICE평가정보,756,2,1,59.9835273118
+KR,033100,제룡전기,252,5,3,69.7693221669
+KR,033100,제룡전기,504,3,2,147.7835931762
+KR,033100,제룡전기,756,2,2,215.4909909763
+KR,033500,동성화인텍,252,4,4,45.9123685476
+KR,033500,동성화인텍,504,3,3,59.9683626355
+KR,033500,동성화인텍,756,2,2,134.5010637235
+KR,035900,JYP Ent.,252,3,2,58.5023695126
+KR,035900,JYP Ent.,504,3,2,168.9039064248
+KR,035900,JYP Ent.,756,2,2,386.3151590157
+KR,054950,제이브이엠,252,4,3,1.9682614990
+KR,054950,제이브이엠,504,3,1,17.1336782701
+KR,054950,제이브이엠,756,2,1,6.2924465153
+KR,067160,SOOP,252,4,1,-3.6813292143
+KR,067160,SOOP,504,2,2,60.0473936241
+KR,067160,SOOP,756,2,1,75.3691468427
+KR,073240,금호타이어,252,6,2,4.1446884612
+KR,073240,금호타이어,504,4,3,25.9025034080
+KR,073240,금호타이어,756,2,1,-4.5065950430
+KR,078930,GS,252,5,3,6.4580779636
+KR,078930,GS,504,3,2,10.5131756221
+KR,078930,GS,756,2,1,66.7678585582
+KR,092730,네오팜,252,6,4,20.3023711056
+KR,092730,네오팜,504,4,2,28.4360299960
+KR,092730,네오팜,756,3,2,9.2825920713
+KR,095660,네오위즈,252,5,4,26.8418049157
+KR,095660,네오위즈,504,4,3,30.5015949347
+KR,095660,네오위즈,756,2,1,39.0275251911
+KR,100840,SNT에너지,252,4,2,35.9048259586
+KR,100840,SNT에너지,504,2,1,5.4405016450
+KR,100840,SNT에너지,756,2,1,237.9618297304
+KR,101160,월덱스,252,3,2,51.4698521248
+KR,101160,월덱스,504,3,3,69.2621802482
+KR,101160,월덱스,756,2,2,81.7339372056
+KR,104830,원익머트리얼즈,252,6,3,3.1182194855
+KR,104830,원익머트리얼즈,504,4,2,8.4394854828
+KR,104830,원익머트리얼즈,756,2,0,-39.7061964555
+KR,111770,영원무역,252,4,3,11.1669278852
+KR,111770,영원무역,504,3,3,54.1968198157
+KR,111770,영원무역,756,2,2,38.3938957432
+KR,114090,GKL,252,7,4,6.7452334245
+KR,114090,GKL,504,4,2,0.2610613945
+KR,114090,GKL,756,2,1,7.1200758487
+KR,119850,지엔씨에너지,252,6,4,85.6035797467
+KR,119850,지엔씨에너지,504,4,4,253.1082883303
+KR,119850,지엔씨에너지,756,2,2,57.9136578022
+KR,192400,쿠쿠홀딩스,252,4,2,13.1515981677
+KR,192400,쿠쿠홀딩스,504,4,2,29.6155612768
+KR,192400,쿠쿠홀딩스,756,2,2,28.2260508444
+US,ADBE,Adobe Inc. - Common Stock,252,3,0,-18.6877937922
+US,ADBE,Adobe Inc. - Common Stock,504,2,1,-18.5963306767
+US,ADBE,Adobe Inc. - Common Stock,756,1,0,-16.4660368931
+US,ARIS,Aris Mining Corporation Common Shares,252,5,3,48.8234106984
+US,ARIS,Aris Mining Corporation Common Shares,504,3,2,89.9298434251
+US,ARIS,Aris Mining Corporation Common Shares,756,2,2,187.5361409102
+US,AU,AngloGold Ashanti PLC Ordinary Shares,252,5,4,38.5933796343
+US,AU,AngloGold Ashanti PLC Ordinary Shares,504,3,2,34.1579168527
+US,AU,AngloGold Ashanti PLC Ordinary Shares,756,2,1,54.9451941984
+US,B,Barrick Mining Corporation Common Shares,252,5,4,14.0814396982
+US,B,Barrick Mining Corporation Common Shares,504,3,2,5.6569576415
+US,B,Barrick Mining Corporation Common Shares,756,2,1,37.2181570425
+US,BBW,"Build-A-Bear Workshop, Inc. Common Stock",252,4,2,13.4607577182
+US,BBW,"Build-A-Bear Workshop, Inc. Common Stock",504,3,2,59.9271782687
+US,BBW,"Build-A-Bear Workshop, Inc. Common Stock",756,2,1,577.1270075855
+US,BHP,BHP Group Limited American Depositary Shares (Each representing two Ordinary Shares),252,2,1,4.8006163762
+US,BHP,BHP Group Limited American Depositary Shares (Each representing two Ordinary Shares),504,2,2,34.2069050109
+US,BHP,BHP Group Limited American Depositary Shares (Each representing two Ordinary Shares),756,1,1,26.8498794183
+US,BKE,"Buckle, Inc. (The) Common Stock",252,3,3,28.8468402512
+US,BKE,"Buckle, Inc. (The) Common Stock",504,3,3,58.9372571510
+US,BKE,"Buckle, Inc. (The) Common Stock",756,2,2,46.8388726558
+US,BLBD,Blue Bird Corporation - Common Stock,252,4,3,46.2760238368
+US,BLBD,Blue Bird Corporation - Common Stock,504,2,2,24.2590129969
+US,BLBD,Blue Bird Corporation - Common Stock,756,2,1,80.9149142995
+US,BVN,Buenaventura Mining Company Inc.,252,5,3,22.1469811836
+US,BVN,Buenaventura Mining Company Inc.,504,4,3,63.2405764300
+US,BVN,Buenaventura Mining Company Inc.,756,2,1,9.3682049681
+US,CF,"CF Industries Holdings, Inc. Common Stock",252,4,3,20.6388378076
+US,CF,"CF Industries Holdings, Inc. Common Stock",504,2,1,11.7367859141
+US,CF,"CF Industries Holdings, Inc. Common Stock",756,2,2,127.8547059837
+US,CMRE,Costamare Inc. Common Stock $0.0001 par value,252,5,4,39.2510436827
+US,CMRE,Costamare Inc. Common Stock $0.0001 par value,504,3,2,66.2556634427
+US,CMRE,Costamare Inc. Common Stock $0.0001 par value,756,3,3,98.9211589788
+US,CPAC,Cementos Pacasmayo S.A.A. American Depositary Shares (Each representing five Common Shares),252,4,2,-3.0945063997
+US,CPAC,Cementos Pacasmayo S.A.A. American Depositary Shares (Each representing five Common Shares),504,2,1,-6.9723068776
+US,CPAC,Cementos Pacasmayo S.A.A. American Depositary Shares (Each representing five Common Shares),756,2,1,-0.1702450933
+US,CTSH,Cognizant Technology Solutions Corporation - Class A Common Stock,252,4,3,19.6295371037
+US,CTSH,Cognizant Technology Solutions Corporation - Class A Common Stock,504,2,2,29.5474053128
+US,CTSH,Cognizant Technology Solutions Corporation - Class A Common Stock,756,2,2,31.7675366122
+US,DAC,Danaos Corporation Common Stock,252,5,2,63.6226235642
+US,DAC,Danaos Corporation Common Stock,504,3,2,27.7944081324
+US,DAC,Danaos Corporation Common Stock,756,2,1,498.7430133128
+US,DDS,"Dillard's, Inc. Common Stock",252,3,3,31.7583775523
+US,DDS,"Dillard's, Inc. Common Stock",504,2,2,86.2804434557
+US,DDS,"Dillard's, Inc. Common Stock",756,2,2,304.9277380563
+US,DECK,Deckers Outdoor Corporation Common Stock,252,3,3,30.7638858761
+US,DECK,Deckers Outdoor Corporation Common Stock,504,2,2,179.2091338456
+US,DECK,Deckers Outdoor Corporation Common Stock,756,2,2,193.1803188128
+US,DRD,DRDGOLD Limited American Depositary Shares,252,6,4,79.8157249853
+US,DRD,DRDGOLD Limited American Depositary Shares,504,4,3,189.7524066374
+US,DRD,DRDGOLD Limited American Depositary Shares,756,2,1,83.3466353764
+US,EBF,"Ennis, Inc. Common Stock",252,2,2,19.4093104182
+US,EBF,"Ennis, Inc. Common Stock",504,1,1,29.7974410235
+US,EBF,"Ennis, Inc. Common Stock",756,1,1,38.6313915350
+US,ESEA,Euroseas Ltd. - Common Stock,252,6,4,43.1098374922
+US,ESEA,Euroseas Ltd. - Common Stock,504,3,1,10.8892456146
+US,ESEA,Euroseas Ltd. - Common Stock,756,2,1,263.5316909743
+US,FLXS,"Flexsteel Industries, Inc. - Common Stock",252,6,3,37.9689255085
+US,FLXS,"Flexsteel Industries, Inc. - Common Stock",504,3,2,19.8030224554
+US,FLXS,"Flexsteel Industries, Inc. - Common Stock",756,2,1,57.2646922444
+US,FSLR,"First Solar, Inc. - Common Stock",252,6,6,68.0141089163
+US,FSLR,"First Solar, Inc. - Common Stock",504,3,3,103.4043250046
+US,FSLR,"First Solar, Inc. - Common Stock",756,2,2,163.2408930915
+US,FSM,Fortuna Mining Corp. Common Shares,252,5,2,-0.4345402517
+US,FSM,Fortuna Mining Corp. Common Shares,504,4,2,34.3117758672
+US,FSM,Fortuna Mining Corp. Common Shares,756,2,0,-22.6082654409
+US,GASS,"StealthGas, Inc. - common stock",252,7,5,29.9726205176
+US,GASS,"StealthGas, Inc. - common stock",504,4,3,40.2010718000
+US,GASS,"StealthGas, Inc. - common stock",756,2,1,85.4457588196
+US,GENC,"Gencor Industries, Inc. Common Stock",252,5,2,1.7535902057
+US,GENC,"Gencor Industries, Inc. Common Stock",504,2,1,-3.2454634459
+US,GENC,"Gencor Industries, Inc. Common Stock",756,2,1,26.3732746881
+US,GFI,Gold Fields Limited American Depositary Shares,252,5,5,83.8072214750
+US,GFI,Gold Fields Limited American Depositary Shares,504,3,3,59.8020171152
+US,GFI,Gold Fields Limited American Depositary Shares,756,2,2,97.4905836794
+US,GNTX,Gentex Corporation - Common Stock,252,2,1,-3.2782405090
+US,GNTX,Gentex Corporation - Common Stock,504,2,1,2.0104399728
+US,GNTX,Gentex Corporation - Common Stock,756,1,0,-19.3908597529
+US,GRBK,"Green Brick Partners, Inc. Common Stock",252,2,2,53.3714084317
+US,GRBK,"Green Brick Partners, Inc. Common Stock",504,2,2,176.9510533018
+US,GRBK,"Green Brick Partners, Inc. Common Stock",756,2,2,198.5121097522
+US,GRVY,"GRAVITY Co., Ltd. - American depositary shares, each representing one common share.",252,6,4,84.4688580916
+US,GRVY,"GRAVITY Co., Ltd. - American depositary shares, each representing one common share.",504,3,2,193.7872032070
+US,GRVY,"GRAVITY Co., Ltd. - American depositary shares, each representing one common share.",756,2,1,364.6500863088
+US,GSL,Global Ship Lease Inc New Class A Common Shares,252,7,4,50.6663169715
+US,GSL,Global Ship Lease Inc New Class A Common Shares,504,3,2,54.3201619287
+US,GSL,Global Ship Lease Inc New Class A Common Shares,756,3,2,222.7168030320
+US,IAG,Iamgold Corporation Ordinary Shares,252,4,3,14.7723784475
+US,IAG,Iamgold Corporation Ordinary Shares,504,2,1,-5.9325789472
+US,IAG,Iamgold Corporation Ordinary Shares,756,2,1,52.1207521428
+US,INGR,Ingredion Incorporated Common Stock,252,6,3,3.1631771368
+US,INGR,Ingredion Incorporated Common Stock,504,3,2,25.0568173699
+US,INGR,Ingredion Incorporated Common Stock,756,2,1,12.8790192399
+US,INVA,"Innoviva, Inc. - Common Stock",252,3,2,25.8734042848
+US,INVA,"Innoviva, Inc. - Common Stock",504,2,2,28.4710909317
+US,INVA,"Innoviva, Inc. - Common Stock",756,2,2,38.1471909058
+US,KGC,Kinross Gold Corporation Common Stock,252,3,1,-3.1760994758
+US,KGC,Kinross Gold Corporation Common Stock,504,2,1,37.5047058120
+US,KGC,Kinross Gold Corporation Common Stock,756,2,2,90.1778965609
+US,KMT,Kennametal Inc. Common Stock,252,5,2,5.3289065623
+US,KMT,Kennametal Inc. Common Stock,504,3,1,2.6780497798
+US,KMT,Kennametal Inc. Common Stock,756,2,1,-11.5541574390
+US,LRN,"Stride, Inc. Common Stock",252,4,4,47.6383162959
+US,LRN,"Stride, Inc. Common Stock",504,3,3,121.1366338782
+US,LRN,"Stride, Inc. Common Stock",756,2,2,108.7245599478
+US,LULU,lululemon athletica inc. - Common Stock,252,4,2,8.0407004974
+US,LULU,lululemon athletica inc. - Common Stock,504,3,2,59.7659871349
+US,LULU,lululemon athletica inc. - Common Stock,756,2,2,163.2788989481
+US,MU,"Micron Technology, Inc. - Common Stock",252,3,3,63.4782909516
+US,MU,"Micron Technology, Inc. - Common Stock",504,3,3,250.4405740609
+US,MU,"Micron Technology, Inc. - Common Stock",756,2,2,98.8344511973
+US,NICE,NICE Ltd - American Depositary Shares each representing one Ordinary Share,252,3,0,-13.7524865554
+US,NICE,NICE Ltd - American Depositary Shares each representing one Ordinary Share,504,2,1,-17.0139391665
+US,NICE,NICE Ltd - American Depositary Shares each representing one Ordinary Share,756,1,0,-20.8403690244
+US,NTES,"NetEase, Inc. - American Depositary Shares, each representing 5 ordinary shares",252,4,3,23.7790301749
+US,NTES,"NetEase, Inc. - American Depositary Shares, each representing 5 ordinary shares",504,3,3,38.1190104946
+US,NTES,"NetEase, Inc. - American Depositary Shares, each representing 5 ordinary shares",756,2,2,65.9692784488
+US,NVR,"NVR, Inc. Common Stock",252,3,3,16.5427097894
+US,NVR,"NVR, Inc. Common Stock",504,2,2,55.7541031962
+US,NVR,"NVR, Inc. Common Stock",756,2,2,73.8155837378
+US,PLAB,"Photronics, Inc. - Common Stock",252,4,4,54.0888318335
+US,PLAB,"Photronics, Inc. - Common Stock",504,2,2,39.7262493406
+US,PLAB,"Photronics, Inc. - Common Stock",756,2,2,65.6077483234
+US,PRDO,Perdoceo Education Corporation - Common Stock,252,3,3,27.5955499613
+US,PRDO,Perdoceo Education Corporation - Common Stock,504,2,2,12.5959569815
+US,PRDO,Perdoceo Education Corporation - Common Stock,756,2,2,83.1452251698
+US,PSIX,"Power Solutions International, Inc. - Common Stock",252,7,5,271.9717467349
+US,PSIX,"Power Solutions International, Inc. - Common Stock",504,4,2,1071.1939932015
+US,PSIX,"Power Solutions International, Inc. - Common Stock",756,2,0,-44.7239799861
+US,RIGL,"Rigel Pharmaceuticals, Inc. - Common Stock",252,7,5,42.4896870470
+US,RIGL,"Rigel Pharmaceuticals, Inc. - Common Stock",504,4,2,100.2197465711
+US,RIGL,"Rigel Pharmaceuticals, Inc. - Common Stock",756,3,1,19.2197386848
+US,SCZM,Santacruz Silver Mining Ltd. - Common Shares,252,5,2,-1.3258706912
+US,SCZM,Santacruz Silver Mining Ltd. - Common Shares,504,4,2,599.6119009348
+US,SCZM,Santacruz Silver Mining Ltd. - Common Shares,756,2,1,-11.4199115709
+US,SKYW,"SkyWest, Inc. - Common Stock",252,2,1,-4.6314604430
+US,SKYW,"SkyWest, Inc. - Common Stock",504,2,1,127.1159794282
+US,SKYW,"SkyWest, Inc. - Common Stock",756,1,1,50.4909102587
+US,STNG,Scorpio Tankers Inc. Common Shares,252,5,3,35.5513338574
+US,STNG,Scorpio Tankers Inc. Common Shares,504,3,2,33.4935922035
+US,STNG,Scorpio Tankers Inc. Common Shares,756,2,1,78.8600022745
+US,STRT,STRATTEC SECURITY CORPORATION - Common Stock,252,7,3,40.0624155127
+US,STRT,STRATTEC SECURITY CORPORATION - Common Stock,504,4,3,62.3128754771
+US,STRT,STRATTEC SECURITY CORPORATION - Common Stock,756,3,2,101.5240363086
+US,TGS,Transportadora de Gas del Sur SA TGS Common Stock,252,3,1,0.9877173690
+US,TGS,Transportadora de Gas del Sur SA TGS Common Stock,504,2,1,0.2688663353
+US,TGS,Transportadora de Gas del Sur SA TGS Common Stock,756,2,1,124.6746238392
+US,TKC,Turkcell Iletisim Hizmetleri AS Common Stock,252,5,3,9.2873372687
+US,TKC,Turkcell Iletisim Hizmetleri AS Common Stock,504,3,2,24.2248517900
+US,TKC,Turkcell Iletisim Hizmetleri AS Common Stock,756,2,1,42.6374493765
+US,TNK,Teekay Tankers Ltd.,252,6,4,62.4933434850
+US,TNK,Teekay Tankers Ltd.,504,4,3,101.3443686212
+US,TNK,Teekay Tankers Ltd.,756,2,2,140.5605118604
+US,TXR,Torex Resources Inc. Common Shares,252,5,3,41.0844892791
+US,TXR,Torex Resources Inc. Common Shares,504,3,2,116.8664339838
+US,TXR,Torex Resources Inc. Common Shares,756,2,2,18.8092985963
+US,UHS,"Universal Health Services, Inc. Common Stock",252,4,4,16.6034531473
+US,UHS,"Universal Health Services, Inc. Common Stock",504,3,3,44.9586735586
+US,UHS,"Universal Health Services, Inc. Common Stock",756,2,2,33.6024541221
+US,YELP,Yelp Inc. Common Stock,252,6,3,21.8570663739
+US,YELP,Yelp Inc. Common Stock,504,3,2,2.3522630715
+US,YELP,Yelp Inc. Common Stock,756,2,1,1.0823999938

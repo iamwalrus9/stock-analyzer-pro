@@ -246,3 +246,20 @@ headline prose with a short average-return heading, backtest sample/fee/date,
 and a compact disclosure of the former cap threshold, sample bias, exclusions,
 and distinction from realized or valuation-line performance. No new performance
 calculation or change to the ranking gate.
+
+### v17.7 — Customer / authenticated developer views
+
+Public pages keep simple Favorites and Recent analyses labels, hide empty
+lists and storage implementation captions; storage keys, 100-entry history
+and account import remain unchanged. Release and sync diagnostics live in
+the existing password-gated `?ops=1` view, not the customer page. Account
+security/error instructions remain visible when relevant.
+
+The home cards show the historical A strategy mean completed-trade return,
+not valuation-line or realized portfolio returns. `research_sample.csv` is
+extracted from the original fixed-candidate long/full/A per-stock results:
+27 KR + 54 US, 81/121 candidate histories, 252/504/756 trading sessions,
+2026-12-24, 15 bp/side. Per-stock results reconcile against the checked-in
+aggregate; the full constituent table is available to authenticated members
+and operators. Historical candidate selection is not point-in-time and
+must not be presented as a valuation-line performance claim.

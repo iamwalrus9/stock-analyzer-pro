@@ -110,7 +110,7 @@ def main():
     languages=["한국어","English","Tiếng Việt"]
     with st.container(key="msq_topbar"):
         brand_col,lang_col=st.columns([3,1],vertical_alignment="center")
-        brand_col.markdown('<div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.6</span></div>',unsafe_allow_html=True)
+        brand_col.markdown('<div class="brand">◩ &nbsp;MyStockQuant</div>',unsafe_allow_html=True)
         lang=languages.index(lang_col.selectbox("Language",languages,key="language",label_visibility="collapsed"))
 
     def t(ko,en,vi):

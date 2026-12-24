@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 from home_ui import performance_examples, holding_examples
+from research_sample import sample_rows
 from search_history import mark_visit
 
 class LandingPage(unittest.TestCase):
@@ -22,6 +23,14 @@ class LandingPage(unittest.TestCase):
         self.assertEqual(d.companies.tolist(),[81,81,81])
         self.assertEqual(d.avg.round(1).tolist(),[32.8,83.8,90.4])
 
+    def test_sample_reconciles_to_landing_cards(self):
+        rows=sample_rows()
+        self.assertEqual(len(rows),243)
+        self.assertEqual(rows.groupby("days").code.nunique().tolist(),[81,81,81])
+        self.assertEqual(rows.groupby("days").trades.sum().tolist(),[368,233,162])
+        self.assertIn("035900",rows.code.tolist())
+        self.assertIn("ADBE",rows.code.tolist())
+
     @patch("accounts.provider_ready",return_value=False)
     @patch("refresh.market_frame",side_effect=ValueError)
     @patch("refresh.daily_frames",side_effect=ValueError)
@@ -40,10 +49,10 @@ class LandingPage(unittest.TestCase):
         self.assertNotIn("+90.4%",cards)
         self.assertEqual(cards.count('class="msq-return-card"'),2)
         captions=[x.value for x in a.caption]
-        self.assertIn("과거 백테스트 · 81종목 · 2026-12-24 · 편도 비용 0.15%",captions)
+        self.assertIn("과거 A전략 · 81종목 · 2026-12-24 · 편도 비용 0.15%",captions)
         self.assertTrue(any("완료 거래 평균" in c and "3,000억 원 기준" in c and "표본 편향" in c and "실제 투자·가치선 수익률이 아닙니다" in c for c in captions))
         self.assertFalse(any("SPY" in c or "10년 가격 신호 연구" in c for c in captions))
-        self.assertTrue(any(h.value=="평균 수익률" for h in a.subheader))
+        self.assertTrue(any(h.value=="전략 평균 수익률" for h in a.subheader))
         self.assertFalse(any("bound method" in text or "dtype:" in text for text in captions))
         for call in mocks[0:3]+mocks[4:6]:
             call.assert_not_called()

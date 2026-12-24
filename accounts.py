@@ -157,7 +157,7 @@ def account_panel(t):
     if "_remote" in s:
         apply(s.pop("_remote"))
     if "_token" in s:
-        with st.expander(t("내 계정 · 기기 동기화","Account · device sync","Tài khoản · đồng bộ"),
+        with st.expander(t("내 계정","My account","Tài khoản"),
                          expanded=bool(s.get("_show_once") or s.get("_problem"))):
             if s.get("_show_once"):
                 st.warning(t("이 키를 비밀번호 관리자에 보관하세요. 닫으면 다시 표시되지 않으며 사전에 이메일을 연결하지 않으면 복구할 수 없습니다.",
@@ -167,9 +167,6 @@ def account_panel(t):
                 if st.button(t("보관 완료 · 키 숨기기","Saved · hide key","Đã lưu · ẩn khóa")):
                     s.pop("_show_once")
                     st.rerun()
-            st.caption(t("관심종목·가중치·배수 자동 저장 · 다른 기기 변경은 1분마다 확인",
-                         "Favorites, weights and multiple autosave. Other devices refresh every minute.",
-                         "Tự lưu danh sách, trọng số và hệ số. Đồng bộ mỗi phút."))
             if s.get("_problem"):
                 st.warning(t("동기화 실패 또는 다른 기기에서 변경됨. 새로 불러오면 저장하지 못한 변경을 버립니다.",
                              "Sync failed or a newer version exists. Reload discards unsaved edits.",
@@ -178,7 +175,7 @@ def account_panel(t):
                 identity_panel(t,link=True)
             import_button(t)
             a,b = st.columns(2)
-            a.button(t("서버에서 다시 불러오기","Reload from cloud","Tải lại"),on_click=submit,args=("get",))
+            a.button(t("다시 불러오기","Reload","Tải lại"),on_click=submit,args=("get",))
             b.button(t("로그아웃","Sign out","Đăng xuất"),on_click=disconnect)
         poll()
         return
@@ -239,7 +236,7 @@ def import_button(t):
         """)
     widget(key="import_local",on_codes_change=import_local,data={
         "saved":st.session_state["_profile"]["state"]["favorites"],
-        "label":t("브라우저 관심종목 가져오기","Import browser favorites","Nhập danh sách trình duyệt")})
+        "label":t("관심종목 가져오기","Import favorites","Nhập danh sách theo dõi")})
 
 
 def cloud_favorites(t, code, detail, names):
@@ -249,7 +246,9 @@ def cloud_favorites(t, code, detail, names):
         label = (t("★ 관심종목 삭제","★ Remove stock","★ Bỏ theo dõi") if saved else
                  t("☆ 관심종목 추가","☆ Save stock","☆ Thêm theo dõi"))
         st.button(label,on_click=submit,args=("remove" if saved else "add",),kwargs={"code":code})
-    with st.expander(t("내 관심종목","Saved stocks","Đang theo dõi")+f" · {len(items)}",expanded=len(items) in range(1,6)):
+    if not items:
+        return
+    with st.expander(t("관심종목","Favorites","Đang theo dõi"),expanded=len(items) in range(1,6)):
         for item in items:
             st.button(f"{item} · {names(item)}",key="fav_"+item,on_click=open_company,args=(item,))
 

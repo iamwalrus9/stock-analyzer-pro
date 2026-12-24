@@ -225,6 +225,8 @@ def render_ranking(t,result,member,labels):
 
 def render_research(t,weights,target,data,member=False):
     st.subheader(t("전체 전략 연구","Portfolio strategy research","Nghiên cứu chiến lược danh mục"))
+    from research_sample import render_sample
+    render_sample(t,full=member)
     if not member:
         # Aggregate historical evidence and risks remain public; no bulk
         # candidate listing or live candidate research is sent to guests.

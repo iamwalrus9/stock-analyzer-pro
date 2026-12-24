@@ -24,9 +24,7 @@ def history_panel(t, code, name, expanded=False):
     )
     component(key="history",on_open_change=reopen,data=dict(
         code=code,name=name,expanded=expanded,event=st.session_state.get("_history_event",""),
-        title=t("최근 분석 기록","Recent analyses","Phân tích gần đây"),
-        empty=t("아직 분석 기록이 없습니다.","No recent analyses.","Chưa có lịch sử."),
+        title=t("최근 분석","Recent analyses","Phân tích gần đây"),
         open=t("다시 분석","Open","Mở"),clear=t("기록 지우기","Clear history","Xóa lịch sử"),
-        local=t("이 브라우저에만 저장됩니다.","Stored in this browser only.","Chỉ lưu trên trình duyệt này."),
-        error=t("브라우저 저장소를 사용할 수 없습니다.","Browser storage unavailable.","Không thể lưu trên trình duyệt."),
+        error=t("최근 분석을 저장할 수 없습니다.","Unable to save recent analyses.","Không thể lưu phân tích gần đây."),
     ))

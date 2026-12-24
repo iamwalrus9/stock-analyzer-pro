@@ -24,9 +24,9 @@ export default function({data, parentElement, setTriggerValue}) {
     root.replaceChildren();
     try {
       const items=read();
+      if (!items.length) return;
       const details=node('details',''); details.open=wasOpen;
-      node('summary',data.title+' · '+items.length+'/'+LIMIT,details);
-      if (!items.length) {node('small',data.empty,details); return;}
+      node('summary',data.title,details);
       const recent=node('div','',details); recent.className='recent';
       for (const item of items.slice(0,5)) {
         const chip=node('button',item.name.slice(0,32),recent);
@@ -40,7 +40,6 @@ export default function({data, parentElement, setTriggerValue}) {
       open.onclick=()=>setTriggerValue('open',select.value);
       const clear=node('button',data.clear,actions);
       clear.onclick=()=>{try{localStorage.removeItem(key);render();}catch{node('small',data.error,details);}};
-      node('small',data.local,details);
     } catch {node('small',data.error);}
   }
   try {

@@ -43,7 +43,7 @@ def leave_ops():
 
 
 def render_ops(t):
-    st.subheader(t("운영자 전용 · 데이터 상태","Operator only · data status","Dành cho quản trị · trạng thái dữ liệu"))
+    st.subheader(t("개발 · 운영자 전용","Developer & operator","Dành cho phát triển và quản trị"))
     st.button(t("일반 화면으로","Return to app","Về ứng dụng"),key="ops_exit",on_click=leave_ops)
     secret=get_ops_secret()
     if not secret:
@@ -62,6 +62,14 @@ def render_ops(t):
             else:
                 st.error(t("접근할 수 없습니다.","Access denied.","Không có quyền truy cập."))
         return
+    st.caption("MyStockQuant v17.7")
+    st.subheader(t("저장 및 동기화","Storage & sync","Lưu trữ và đồng bộ"))
+    st.write(t("게스트 관심종목과 최근 분석 100개는 브라우저 로컬에 저장됩니다. 로그인 관심종목·가중치·배수는 계정 저장소에 동기화됩니다(1분마다 변경 확인). 최근 분석은 로그인 후에도 로컬 저장입니다.",
+               "Guest favorites and 100 recent analyses are browser-local. Signed-in favorites, weights and multiple sync to the account (checked every minute). History remains local.",
+               "Danh sách khách và 100 phân tích gần đây lưu cục bộ. Danh sách, trọng số và hệ số của tài khoản đồng bộ mỗi phút. Lịch sử vẫn lưu cục bộ."))
+    from research_sample import render_sample
+    render_sample(t,full=True)
+    st.subheader(t("데이터 상태","Data status","Trạng thái dữ liệu"))
     st.caption(t("조회 전에는 예약·데이터 저장 정보를 호출하지 않습니다. 30분 후 다시 인증합니다.",
                  "Diagnostics are fetched only on request. Re-authentication after 30 minutes.",
                  "Chỉ tải thông tin khi yêu cầu. Xác thực lại sau 30 phút."))
