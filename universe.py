@@ -22,8 +22,11 @@ def directory():
 
 
 def download(region):
-    resp = requests.post(f"https://scanner.tradingview.com/{region}/scan",
-                         json={"columns": FIELDS, "range": [0, 30000]}, timeout=(5, 25))
+    url=f"https://scanner.tradingview.com/{region}/scan"
+    resp = requests.post(url,json={"columns": FIELDS, "range": [0, 30000]}, timeout=(5, 25))
+    if resp.status_code in (400,422):
+        # An optional sector column can be unavailable; retain old model but mark the gate missing.
+        resp=requests.post(url,json={"columns":FIELDS[:-1],"range":[0,30000]},timeout=(5,25))
     resp.raise_for_status()
     payload = resp.json()
     if len(payload["data"]) != payload["totalCount"]:

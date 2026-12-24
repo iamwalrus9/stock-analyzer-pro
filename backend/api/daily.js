@@ -11,10 +11,12 @@ async function scan(market) {
   const kr = market === 'KR';
   const region = kr ? 'korea' : 'america';
   const exchanges = kr ? ['KRX'] : ['NASDAQ','NYSE','AMEX','CBOE','NYSEARCA','BATS'];
-  const resp = await fetch('https://scanner.tradingview.com/'+region+'/scan', {
+  const request = columns => fetch('https://scanner.tradingview.com/'+region+'/scan', {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({columns:fields,range:[0,30000]}),signal:AbortSignal.timeout(24000)
+    body:JSON.stringify({columns,range:[0,30000]}),signal:AbortSignal.timeout(24000)
   });
+  let resp=await request(fields);
+  if ([400,422].includes(resp.status)) resp=await request(fields.slice(0,15));
   if (!resp.ok) throw Error('Provider unavailable');
   const {data,totalCount} = await resp.json();
   if (data.length !== totalCount) throw Error('Incomplete data');

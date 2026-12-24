@@ -95,8 +95,10 @@ def supplement(code, currency):
     region = "korea" if currency == "KRW" else "america"
     exchanges = ["KRX"] if region == "korea" else ["NASDAQ","NYSE","AMEX","CBOE","NYSEARCA"]
     ids = [f"{exchange}:{code}" for exchange in exchanges]
-    response = requests.post(f"https://scanner.tradingview.com/{region}/scan",
-                             json={"columns":FIELDS, "symbols":{"tickers":ids}}, timeout=8)
+    url=f"https://scanner.tradingview.com/{region}/scan"
+    response = requests.post(url,json={"columns":FIELDS, "symbols":{"tickers":ids}}, timeout=8)
+    if response.status_code in (400,422):
+        response=requests.post(url,json={"columns":FIELDS[:-1],"symbols":{"tickers":ids}},timeout=8)
     response.raise_for_status()
     matches = [dict(zip(KEYS, item["d"])) for item in response.json()["data"]
                if item["s"] in ids and item["d"][0] == code]

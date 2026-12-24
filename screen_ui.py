@@ -7,6 +7,7 @@ from ranking import FACTORS, rank
 from universe import directory
 from display_units import table_unit
 from eligibility import gate_frame
+from technical_scan import render_technical_scan
 
 
 @st.cache_data(show_spinner=False)
@@ -48,6 +49,7 @@ def render(t, labels, weights, target, data):
     unknown=data[data.gate.eq("missing") & data.reason.eq("ok")]
     finance=data[data.gate.eq("finance")]
     result=rank(verified,weights,target,quality,discount)
+    verified_ranked=result.copy()
     st.caption(t("재무 기준: 시가총액 3,000억 원 이상 · ROE 5% 이상 · 부채비율 200% 이하 · 영업이익 흑자. 금융주 별도.",
                  "Financial screen: KRW 300bn equivalent market cap, ROE ≥5%, debt/equity ≤200%, positive operating profit. Finance separate.",
                  "Tiêu chí tài chính: vốn hóa tương đương 300 tỷ KRW, ROE ≥5%, nợ/vốn ≤200%, lợi nhuận hoạt động dương. Tách tài chính."))
@@ -85,6 +87,7 @@ def render(t, labels, weights, target, data):
                      on_select=lambda: open_ranked(result.code.tolist()))
         st.download_button(t("순위 CSV","Ranking CSV","Tải xếp hạng CSV"),
                            raw_table.to_csv().encode("utf-8-sig"),"ranking.csv")
+    render_technical_scan(t,verified_ranked,tuple(data.groupby("market")["asof"].first().items()))
     with st.expander(t("금융주 · 제외 · 데이터 누락","Finance · exclusions · missing data","Tài chính · loại trừ · dữ liệu thiếu")):
         if not finance.empty:
             st.write(t("금융주는 EV/영업이익 일반기업 순위에 포함하지 않습니다.",
