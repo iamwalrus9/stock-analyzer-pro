@@ -17,7 +17,7 @@ from search_history import history_panel, mark_visit
 from strategy_backtest import render_backtest
 from display_units import financial_display, money_scale, table_unit
 from eligibility import FINANCE, gate_frame
-from accounts import account_panel, cloud_favorites, save_weights
+from accounts import account_panel, cloud_favorites, save_weights, signed_in
 from value_line import render_value_line, recent_quote, positive
 from home_ui import intro, home_content
 
@@ -110,7 +110,7 @@ def main():
     languages=["한국어","English","Tiếng Việt"]
     with st.container(key="msq_topbar"):
         brand_col,lang_col=st.columns([3,1],vertical_alignment="center")
-        brand_col.markdown('<div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.4</span></div>',unsafe_allow_html=True)
+        brand_col.markdown('<div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.5</span></div>',unsafe_allow_html=True)
         lang=languages.index(lang_col.selectbox("Language",languages,key="language",label_visibility="collapsed"))
 
     def t(ko,en,vi):
@@ -122,6 +122,7 @@ def main():
         return
 
     account_panel(t)
+    member=signed_in()
     directory=markets.listings()
     codes=list(directory)
     def name(code):
@@ -177,15 +178,23 @@ def main():
               t("재무 건전성","Financial strength","Sức khỏe tài chính"),
               t("안정성","Stability","Ổn định"),
               t("가치 여유율","EV discount","Chiết khấu EV")]
-    with st.expander(t("평가 설정 · 가중치", "Model & weights", "Mô hình và trọng số")):
-        st.session_state.setdefault("target_multiple",10)
-        multiple = st.slider(t("목표 영업이익 배수","Target EV / operating profit","EV / lợi nhuận hoạt động mục tiêu"),
-                             1, 30, key="target_multiple", on_change=save_weights)
-        st.button(t("기본 가중치 복원","Reset weights","Đặt lại trọng số"), on_click=reset_weights)
-        weights = {}
-        for key, label in zip(DEFAULT_WEIGHTS, labels):
-            st.session_state.setdefault(key, DEFAULT_WEIGHTS[key])
-            weights[key] = st.slider(label, 0, 100, key=key,on_change=save_weights)
+    if mode in (1,3) and not member:
+        # Detach widget state so guest preferences survive navigation.
+        for key,default in DEFAULT_WEIGHTS.items():
+            st.session_state[key]=st.session_state.get(key,default)
+        st.session_state["target_multiple"]=st.session_state.get("target_multiple",10)
+        multiple=10
+        weights=DEFAULT_WEIGHTS.copy()
+    else:
+        with st.expander(t("평가 설정 · 가중치", "Model & weights", "Mô hình và trọng số")):
+            st.session_state.setdefault("target_multiple",10)
+            multiple = st.slider(t("목표 영업이익 배수","Target EV / operating profit","EV / lợi nhuận hoạt động mục tiêu"),
+                                 1, 30, key="target_multiple", on_change=save_weights)
+            st.button(t("기본 가중치 복원","Reset weights","Đặt lại trọng số"), on_click=reset_weights)
+            weights = {}
+            for key, label in zip(DEFAULT_WEIGHTS, labels):
+                st.session_state.setdefault(key, DEFAULT_WEIGHTS[key])
+                weights[key] = st.slider(label, 0, 100, key=key,on_change=save_weights)
 
     def saved_panels():
         selected=code or ""
@@ -215,14 +224,21 @@ def main():
                   "Chọn doanh nghiệp để xem định giá 10 năm."))
         saved_panels()
         return
+    if not member and mode in (2,3):
+        if mode==2:
+            render_research(t,weights,multiple,pd.DataFrame(),member=False)
+        else:
+            render(t,labels,weights,multiple,pd.DataFrame(),page="screen",member=False)
+        saved_panels()
+        return
     universe, failures, window = current(snapshot())
     pulse(window)
     if mode!=0:
         public_refresh_notice(universe,failures,t)
         if mode==2:
-            render_research(t,weights,multiple,universe)
+            render_research(t,weights,multiple,universe,member=member)
         else:
-            render(t,labels,weights,multiple,universe,page="screen" if mode==3 else "ranking")
+            render(t,labels,weights,multiple,universe,page="screen" if mode==3 else "ranking",member=member)
         saved_panels()
         return
     selected_data=gate_frame(universe[universe.code == code])
