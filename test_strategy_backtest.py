@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 import pandas as pd
-from strategy_backtest import signals, backtest, summarize, completed_history
+from strategy_backtest import signals, backtest, summarize, completed_history, short_signals, track_summary, rank_performance, TRACKS
 
 class Backtests(unittest.TestCase):
     def prices(self):
@@ -40,12 +40,30 @@ class Backtests(unittest.TestCase):
         self.assertTrue(trades.empty)
         self.assertTrue(opened)
         self.assertNotEqual(curve.iloc[-1],1.0)
-    def test_twelve_results(self):
+    def test_extended_results(self):
         d=self.prices()
         table,curves,benchmark=summarize(d,signals(d),15,d.index[1000])
-        self.assertEqual(len(table),12)
-        self.assertEqual(len(curves),12)
+        self.assertEqual(len(table),18)
+        self.assertEqual(len(curves),18)
+        self.assertIn(756,table.days.values)
         self.assertEqual(benchmark.iloc[0],1)
+
+    def test_short_no_future_and_tracks(self):
+        d=self.prices(); cut=2500
+        pd.testing.assert_frame_equal(short_signals(d).iloc[:cut],short_signals(d.iloc[:cut]))
+        for track,horizons in TRACKS.items():
+            table,_,_=track_summary(d,track,15,d.index[900])
+            self.assertEqual(set(table.days),set(horizons))
+            self.assertTrue((table.wins<=table.trades).all())
+            self.assertTrue((table.mdd<=0).all())
+        table,_,_=track_summary(d,"short",15,d.index[900],"recent")
+        self.assertEqual(len(table),30)
+
+    def test_rank_sample_gate(self):
+        d=pd.DataFrame({"strategy":["tiny","enough","other"],"trades":[1,25,20],"daily":[99.,1.,.5]})
+        r=rank_performance(d)
+        self.assertEqual(r.strategy.tolist(),["enough","other","tiny"])
+        self.assertTrue(pd.isna(r.iloc[-1]["rank"]))
 
     def test_page_run_on_click(self):
         from unittest.mock import patch
@@ -58,4 +76,9 @@ class Backtests(unittest.TestCase):
             app.button(key="run_bt").click().run()
             load.assert_called_once()
             self.assertFalse(app.exception)
-            self.assertEqual(len(app.dataframe[0].value),12)
+            self.assertEqual(len(app.dataframe[0].value),3)
+            self.assertEqual(len(app.dataframe[1].value),9)
+            app.radio(key="bt_track").set_value("short").run()
+            self.assertFalse(app.exception)
+            self.assertEqual(len(app.dataframe[0].value),6)
+            load.assert_called_once()
