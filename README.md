@@ -188,3 +188,11 @@ append `?ops=1` to the app URL, set a new strong `MSQ_OPS_PASSWORD` (at least
 No default password; the unlock expires after 30 minutes. Only an explicit
 status request loads diagnostics. Existing backend status endpoint is unchanged;
 this update gates the in-app operator display, not the underlying API.
+
+### v17.3 — Compact mobile navigation
+
+Replace the five radio controls with a required, accessible single-select
+button group; keep the existing view state for stock links and search history.
+The logo and language selector share a compact header. Ranking and Screener
+omit the redundant company search widget while preserving the last selected
+company for return to Valuation or Backtest.
