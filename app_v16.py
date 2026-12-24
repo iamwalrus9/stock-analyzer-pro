@@ -59,7 +59,7 @@ def main():
     .track div{height:7px;border-radius:8px;background:#11a68b}
     @media(max-width:640px){.block-container{padding:3.6rem 1rem 2rem}
     .hero{padding:16px}.hero section{width:100%}}
-    </style><div class="brand">◩ &nbsp;MyStockQuant</div>""", unsafe_allow_html=True)
+    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v16.1</span></div>""", unsafe_allow_html=True)
     left, right = st.columns([2, 1])
     languages = ["한국어", "English", "Tiếng Việt"]
     lang = languages.index(right.selectbox("Language", languages))
