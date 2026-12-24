@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 import pandas as pd
-from strategy_backtest import signals, backtest, summarize
+from strategy_backtest import signals, backtest, summarize, completed_history
 
 class Backtests(unittest.TestCase):
     def prices(self):
@@ -20,6 +20,11 @@ class Backtests(unittest.TestCase):
             self.assertTrue((selected["count"]>=6).all())
             self.assertTrue((selected["week_count"]>=2).all())
             self.assertTrue((selected["month_count"]>=2).all())
+    def test_exclude_intraday_bar_by_market(self):
+        d=pd.DataFrame({"Close":[100,101,102]},index=pd.to_datetime(["2026-12-22","2026-12-23","2026-12-24"]))
+        timestamp=pd.Timestamp("2026-12-24 02:00",tz="UTC")
+        self.assertEqual(completed_history(d,"005930.KS",timestamp).index[-1],pd.Timestamp("2026-12-23"))
+        self.assertEqual(completed_history(d,"AAPL",timestamp).index[-1],pd.Timestamp("2026-12-22"))
     def test_next_open_and_cost(self):
         d=pd.DataFrame({"Open":[100,110,130,150,160],"Close":[100,115,135,150,160]},index=pd.bdate_range("2020-01-01",periods=5))
         s=pd.Series([True,False,False,False,False],index=d.index)
