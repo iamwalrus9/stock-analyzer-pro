@@ -74,11 +74,13 @@ def main():
     .msq-home-title p{font-size:clamp(15px,2vw,20px);opacity:.85;margin:0}
     .st-key-home_search{max-width:720px;margin:0 auto 12px}
     .st-key-home_search [data-baseweb="select"]{border-radius:26px;min-height:52px}
-    .msq-factor-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
-    .msq-factor{border:1px solid #829fae44;border-radius:12px;padding:14px 11px;min-width:0}
-    .msq-factor strong{font:700 25px system-ui;color:#0da78a;display:block}
-    .msq-factor b,.msq-factor small{display:block;overflow-wrap:anywhere}
-    .msq-factor small{opacity:.75;margin-top:4px}
+    .msq-return-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    .msq-return-card{border:1px solid #829fae44;border-radius:14px;padding:15px;text-align:center;min-width:0}
+    .msq-return-card b,.msq-return-card small{display:block}
+    .msq-return-card strong{display:block;font:750 clamp(23px,4vw,38px) system-ui;letter-spacing:-1px;line-height:1.4}
+    .msq-return-card strong.positive{color:#0a8273}
+    .msq-return-card strong.negative{color:#bf4850}
+    .msq-return-card small{opacity:.8;overflow-wrap:anywhere;font-size:.78rem}
     /* Fixed, accessible native navigation, separated from page content. */
     .st-key-bottom_nav{position:fixed!important;bottom:0;left:0;right:0;width:100%!important;
       z-index:1000;background:var(--background-color,#fff);border-top:1px solid #829fae55;
@@ -97,7 +99,10 @@ def main():
     @media(max-width:640px){.block-container{padding:4.1rem 1rem 7rem}
     .hero{padding:16px}.hero section{width:100%}
     .msq-home-title{padding-top:18px}
-    .msq-factor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .msq-return-grid{gap:5px}
+    .msq-return-card{padding:9px 4px}
+    .msq-return-card strong{font-size:clamp(17px,5vw,25px)}
+    .msq-return-card small{font-size:.68rem}
     .st-key-bottom_nav{padding-inline:4px}
     .st-key-bottom_nav button[data-variant="segmented_control"] p{font-size:11px;line-height:1.2}
     }
@@ -105,7 +110,7 @@ def main():
     languages=["한국어","English","Tiếng Việt"]
     with st.container(key="msq_topbar"):
         brand_col,lang_col=st.columns([3,1],vertical_alignment="center")
-        brand_col.markdown('<div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.3</span></div>',unsafe_allow_html=True)
+        brand_col.markdown('<div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.4</span></div>',unsafe_allow_html=True)
         lang=languages.index(lang_col.selectbox("Language",languages,key="language",label_visibility="collapsed"))
 
     def t(ko,en,vi):
@@ -456,13 +461,6 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple, company_name, 
             st.markdown(f"""<b>{label}</b> · {share:.0%}<b style="float:right">{points}</b>
             <div class="track"><div style="width:{raw if valid else 0}%"></div></div>""",
                         unsafe_allow_html=True)
-    with st.expander(t("계산 방식","Method","Phương pháp")):
-        st.write(t("최신 결산 영업이익률과 ROE, 매출·순이익 전년비, 분기 부채비율과 순이익 증감률 절댓값을 평가합니다. 품질 가중치 80% 이상이 필요합니다.",
-                   "ROE, annual margin, sales and profit growth, quarterly liabilities/equity and absolute profit change. Requires 80% quality coverage.",
-                   "ROE, biên hoạt động năm, tăng trưởng doanh thu và lợi nhuận, nợ/vốn quý và biến động lợi nhuận. Cần độ phủ chất lượng 80%."))
-        st.write(t("할인율 = 1 − 비교 EV / 추정 EV. 할인율 0%는 50점, ±50%는 100점과 0점입니다. 가정에 따른 시나리오이며 투자 추천이 아닙니다.",
-                   "Discount = 1 − reference EV / estimated EV. Zero scores 50, +50% scores 100 and −50% scores 0, capped at both ends. Illustrative only.",
-                   "Chiết khấu = 1 − EV tham chiếu / EV ước tính. 0% được 50 điểm, +50% được 100 và −50% được 0. Chỉ mang tính minh họa."))
     st.subheader(t("연간 실적","Annual results","Kết quả năm"))
     table, table_units, decimals = financial_display(data.set_index("year")[["revenue","operating","profit"]], kr, t)
     table.columns = [t("매출","Revenue","Doanh thu"), t("영업이익","Operating profit","Lợi nhuận hoạt động"),
