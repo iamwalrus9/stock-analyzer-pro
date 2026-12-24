@@ -46,8 +46,8 @@ def disconnect():
         s.pop(k,None)
     s.update(DEFAULT_WEIGHTS)
     s.target_multiple = 10
-    s.company = "005930"
-    s.view = 0
+    s.company = None
+    s.view = 4
 
 
 def submit(action, **params):
@@ -228,3 +228,4 @@ def cloud_favorites(t, code, detail, names):
     with st.expander(t("내 관심종목","Saved stocks","Đang theo dõi")+f" · {len(items)}",expanded=len(items) in range(1,6)):
         for item in items:
             st.button(f"{item} · {names(item)}",key="fav_"+item,on_click=open_company,args=(item,))
+
