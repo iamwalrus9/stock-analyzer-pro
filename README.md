@@ -211,3 +211,28 @@ Next priority: validate actual valuation-line entries using historical
 as-of filings, share/capital structure, listing-status and tradable
 total-return data. Do not market today's retrospectively reconstructed
 valuation line as a historical trading strategy until that validation exists.
+
+### v17.5 — Clear ranking with member access
+
+The landing page retains all three fixed historical completed-trade averages,
+not market-relative headline metrics. The original 3,000억 candidate snapshot
+is separate from the new threshold; detailed benchmark and risk evidence is
+still available in the public saved research view. Live research is for members.
+
+Rankings display explicit ordinal rank, name/code, score, discount and cap in
+100m KRW. Guests receive only the default top five rows per country on the
+server-rendered page; custom model ranking, size filters, full lists and ranking
+exports, screener (including bulk scans and exports), and live portfolio
+research require an authenticated server-verified account. Single-stock search
+and valuation remain free. This is app-level access control, not a paid-plan
+system or protection of the independently available data/API/source code.
+Public saved research continues to disclose historical risks and comparisons.
+
+The current and historical financial gate now uses KRW 50bn (500억), preserving
+ROE ≥5%, positive operating income, debt/equity 0–200%, exclusions and separate
+financial-sector handling. Stocks below KRW 300bn are labeled small-cap. Members
+can isolate 50–<300bn and ≥300bn. Old snapshots lacking mandatory fields remain
+unverified; past lower-cap rejects are not upgraded without fresh raw inputs.
+No hard liquidity filter is claimed: verified 20-session turnover is not yet
+in the feed. Do not interpret cap alone as safety or old backtests as validation
+of the expanded universe.
