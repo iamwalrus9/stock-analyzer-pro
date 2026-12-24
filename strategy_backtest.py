@@ -269,8 +269,10 @@ def render_backtest(t,code,name,symbol):
                     for period in periods:
                         reports[(tr,period)]=track_summary(d,tr,cost,start,period,experiments=experiments,market_prices=market_prices)
                 st.session_state["_bt_3track"]=(key,reports)
+                st.session_state["_bt_risk_input"]=(key,d,market_prices)
         except Exception:
             st.session_state.pop("_bt_3track",None)
+            st.session_state.pop("_bt_risk_input",None)
             st.error(t("가격 데이터 또는 계산 오류. 잠시 후 다시 시도하세요.","Price or calculation unavailable. Please retry.","Lỗi dữ liệu hoặc tính toán. Vui lòng thử lại."))
     saved=st.session_state.get("_bt_3track")
     if not saved or saved[0]!=key:
@@ -309,6 +311,10 @@ def render_backtest(t,code,name,symbol):
     st.line_chart((chart-1)*100,y_label="%")
     with st.expander(t("전체 보유기간 결과","All holding periods","Tất cả thời gian giữ")):
         st.dataframe(performance_table(t,table,track),hide_index=True,width="stretch")
+    risk_input=st.session_state.get("_bt_risk_input")
+    if risk_input and risk_input[0]==key:
+        from risk_lab import render_stock_risk
+        render_stock_risk(t,risk_input[1],risk_input[2],code,cost,track,period,h,methods,experiments,benchmark.index)
     csv=pd.concat([v[0].assign(track=k[0],period=k[1],start=str(v[2].index[0].date()),end=str(v[2].index[-1].date())) for k,v in reports.items()],ignore_index=True)
     st.download_button(t("세 트랙 백테스트 CSV","All three tracks CSV","CSV cả ba nhóm"),csv.to_csv(index=False).encode("utf-8-sig"),f"{code}_three_tracks.csv")
     st.caption(t("일 환산 수익률은 완료 거래별 보유 수익률의 기하 환산 평균입니다. CAGR은 현금 대기까지 포함한 전체 검증기간 자산곡선 기준, MDD는 최대낙폭. 미청산은 승률에서 제외합니다.",
