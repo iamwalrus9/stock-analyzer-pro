@@ -70,7 +70,7 @@ class Backtests(unittest.TestCase):
         from streamlit.testing.v1 import AppTest
         with patch("refresh.market_frame",side_effect=ValueError),patch("refresh.daily_frames",side_effect=ValueError),patch("accounts.provider_ready",return_value=False),patch("refresh.job_status",return_value={}),patch("markets.quote",side_effect=ValueError),patch("markets.enterprise",side_effect=ValueError),patch("markets.supplement",side_effect=ValueError),patch("strategy_backtest.price_history",return_value=self.prices().set_axis(pd.bdate_range(end=pd.Timestamp.today().normalize(),periods=3800))) as load:
             app=AppTest.from_file("app.py",default_timeout=30).run()
-            app.radio(key="view").set_value(2).run()
+            app.segmented_control(key="view").set_value(2).run()
             app.selectbox(key="company").select("005930").run()
             load.assert_not_called()
             self.assertFalse(app.exception)
