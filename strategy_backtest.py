@@ -5,8 +5,11 @@ import pandas as pd
 import streamlit as st
 import yfinance as yf
 
-HORIZONS=(21,63,126,252)
+HORIZONS=(21,63,126,252,504,756)
 STRATEGIES=("A","B","C")
+TRACKS={"short":(1,3,5,10,21),"mid":(63,126,252),"long":(252,504,756)}
+SHORT_METHODS=("RSI30","MACD","STOCH","BB20","MA20","BREAK20")
+MIN_TRADES=20
 
 def stoch(frame, n, smooth):
     low=frame.Low.rolling(n).min()
@@ -53,6 +56,28 @@ def signals(prices):
         "month_count":counts[2],
     },index=d.index)
 
+def short_signals(prices):
+    """Fixed, independently tested entry rules. Every input is known at the signal-day close."""
+    p=prices.sort_index(); c=p.Close
+    change=c.diff()
+    gain=change.clip(lower=0).ewm(alpha=1/14,adjust=False,min_periods=14).mean()
+    loss=-change.clip(upper=0).ewm(alpha=1/14,adjust=False,min_periods=14).mean()
+    rsi=100-100/(1+gain/loss.replace(0,np.nan))
+    rsi=rsi.where(loss.ne(0),100).where(gain.ne(0)|loss.ne(0),50)
+    rsi=rsi.where(gain.notna()&loss.notna())
+    fast=c.ewm(span=12,adjust=False,min_periods=12).mean()
+    slow=c.ewm(span=26,adjust=False,min_periods=26).mean()
+    macd=fast-slow; macds=macd.ewm(span=9,adjust=False,min_periods=9).mean()
+    k,scross=stoch(p,5,3)
+    ma=c.rolling(20).mean(); band=ma-2*c.rolling(20).std(ddof=0)
+    prior_high=p.High.shift(1).rolling(20).max()
+    cross=lambda x,y:(x.shift(1)<=y.shift(1))&(x>y)
+    return pd.DataFrame({"RSI30":rsi.shift(1).le(30)&rsi.gt(30),
+                         "MACD":cross(macd,macds),
+                         "STOCH":scross&k.shift(1).le(30),
+                         "BB20":cross(c,band),"MA20":cross(c,ma),
+                         "BREAK20":cross(c,prior_high)},index=p.index)
+
 def backtest(prices, signal, holding, fee_bps):
     """Enter at next open, close after holding trading sessions or retain a marked open position."""
     if holding<1 or not 0<=fee_bps<10000:
@@ -61,35 +86,79 @@ def backtest(prices, signal, holding, fee_bps):
     cash=1.; units=0.; entry=None; entry_price=None; exit_at=None
     curve=[]; trades=[]; pending=False
     fee=fee_bps/10000.
-    for i,(stamp,row) in enumerate(prices.iterrows()):
-        o,c=float(row.Open),float(row.Close)
+    opens=prices.Open.to_numpy(dtype=float); closes=prices.Close.to_numpy(dtype=float)
+    flags=flag.to_numpy(dtype=bool)
+    for i,(stamp,o,c) in enumerate(zip(prices.index,opens,closes)):
         if units and i>=exit_at:
             cash=units*o*(1-fee)
             trades.append({"entry":entry,"exit":stamp,"return":(o/entry_price)*(1-fee)**2-1})
             units=0.
         if not units and pending:
             entry=stamp; entry_price=o; units=cash*(1-fee)/o; cash=0.; exit_at=i+holding
-        pending=bool(flag.iloc[i]) and not units
+        pending=bool(flags[i]) and not units
         # Liquidation-value mark includes estimated closing fee; open trades are not counted as wins.
         curve.append(cash if not units else units*c*(1-fee))
     return pd.DataFrame(trades,columns=["entry","exit","return"]),pd.Series(curve,index=prices.index,dtype=float),bool(units)
 
-def summarize(prices, sig, fee_bps, start):
+def summarize(prices, sig, fee_bps, start, horizons=HORIZONS, methods=STRATEGIES):
     evaluation=prices.loc[prices.index>=pd.Timestamp(start)]
     if len(evaluation)<2:
         raise ValueError("Not enough observations")
     result=[]; curves={}
-    for mode in STRATEGIES:
-        for hold in HORIZONS:
+    years=max((evaluation.index[-1]-evaluation.index[0]).days/365.2425,1/365.2425)
+    benchmark=evaluation.Close/evaluation.Close.iloc[0]
+    benchmark_cagr=100*(benchmark.iloc[-1]**(1/years)-1)
+    for mode in methods:
+        for hold in horizons:
             trades,curve,opened=backtest(evaluation,sig[mode],hold,fee_bps)
-            result.append({"strategy":mode,"days":hold,"trades":len(trades),
-                           "winrate":100*trades["return"].gt(0).mean() if len(trades) else np.nan,
-                           "avg":100*trades["return"].mean() if len(trades) else np.nan,
+            r=trades["return"]; n=len(r); wins=int(r.gt(0).sum())
+            cagr=100*(curve.iloc[-1]**(1/years)-1)
+            result.append({"strategy":mode,"days":hold,"trades":n,"wins":wins,
+                           "winrate":100*wins/n if n else np.nan,
+                           "avg":100*r.mean() if n else np.nan,
+                           "median":100*r.median() if n else np.nan,
+                           "daily":100*((1+r)**(1/hold)-1).mean() if n else np.nan,
                            "total":100*(curve.iloc[-1]-1),
+                           "cagr":cagr,"benchmark_cagr":benchmark_cagr,"excess_cagr":cagr-benchmark_cagr,
                            "mdd":100*(curve/curve.cummax()-1).min(),"open":opened})
             curves[(mode,hold)]=curve
-    benchmark=evaluation.Close/evaluation.Close.iloc[0]
     return pd.DataFrame(result),curves,benchmark
+
+def track_summary(prices,track,fee,start,period="full",horizons=None):
+    """Use unchanged rules across a fixed 10-year window and the final four-year check."""
+    methods=SHORT_METHODS if track=="short" else STRATEGIES
+    sig=short_signals(prices) if track=="short" else signals(prices)
+    start=pd.Timestamp(start)+(pd.DateOffset(years=6) if period=="recent" else pd.DateOffset(years=0))
+    return summarize(prices,sig,fee,start,horizons or TRACKS[track],methods)
+
+def rank_performance(table,sort_field="daily",min_trades=MIN_TRADES):
+    """Do not place sparse signals at the top merely because their observed win rate is high."""
+    out=table.copy()
+    out["enough_samples"]=out.trades.ge(min_trades)
+    out=out.sort_values(["enough_samples",sort_field,"trades"],ascending=[False,False,False],na_position="last")
+    out["rank"]=pd.Series(pd.NA,index=out.index,dtype="Int64")
+    ok=out.enough_samples
+    out.loc[ok,"rank"]=np.arange(1,int(ok.sum())+1)
+    return out
+
+def track_label(t,track):
+    return {"short":t("단기 · 기술지표","Short · indicators","Ngắn hạn · chỉ báo"),
+            "mid":t("중기 · 3~12개월","Medium · 3–12 months","Trung hạn · 3–12 tháng"),
+            "long":t("장기 · 12~36개월","Long · 12–36 months","Dài hạn · 12–36 tháng")}[track]
+
+def hold_label(t,days):
+    if days<63: return f"{days} "+t("거래일","sessions","phiên")
+    return f"{days//21} "+t("개월","months","tháng")+f" ({days})"
+
+def method_label(t,m):
+    return {"A":t("A · 장기 바닥","A · Long-term base","A · Đáy dài hạn"),
+            "B":t("B · 상승 눌림목","B · Uptrend pullback","B · Điều chỉnh tăng"),
+            "C":t("C · 추세 전환","C · Trend reversal","C · Đảo chiều"),
+            "RSI30":"RSI 30 "+t("회복","recovery","phục hồi"),"MACD":t("MACD 골든크로스","MACD bullish cross","MACD giao cắt tăng"),
+            "STOCH":t("스토캐스틱 과매도 골든크로스","Oversold stochastic cross","Stochastic quá bán giao cắt tăng"),
+            "BB20":t("볼린저 하단 회복","Bollinger lower-band recovery","Hồi phục dải Bollinger dưới"),
+            "MA20":t("20일 이평선 돌파","20-day MA cross","Vượt MA 20 ngày"),
+            "BREAK20":t("20일 고점 돌파","20-day breakout","Vượt đỉnh 20 ngày")}.get(m,m)
 
 @st.cache_data(ttl=3600,max_entries=64,show_spinner=False)
 def price_history(symbol):
@@ -114,52 +183,86 @@ def completed_history(d,symbol,now=None):
         local=local.tz_convert(tz)
     return d.loc[d.index<pd.Timestamp(local.date())]
 
+def performance_table(t,table,track):
+    table=table.copy()
+    table["strategy"]=table.strategy.map(lambda m:method_label(t,m))
+    table["days"]=table.days.map(lambda d:hold_label(t,d))
+    table["enough_samples"]=table.trades.ge(MIN_TRADES).map({True:t("충분","Meets threshold","Đủ ngưỡng"),False:t("부족","Too few","Quá ít")})
+    cols={"rank":t("순위","Rank","Hạng"),"strategy":t("지표 / 전략","Indicator / Strategy","Chỉ báo / chiến lược"),
+          "days":t("보유기간","Holding","Thời gian giữ"),"trades":t("완료 거래","Trades","Giao dịch"),
+          "winrate":t("승률 %","Win rate %","Tỷ lệ thắng %"),"avg":t("평균 %","Avg return %","Lợi nhuận TB %"),
+          "daily":t("일 환산 %","Daily equiv. %","% quy đổi/ngày"),"median":t("중앙값 %","Median %","Trung vị %"),
+          "total":t("누적 %","Total %","Tổng %"),"cagr":"CAGR %","excess_cagr":t("보유 대비 CAGR 차이 %p","CAGR vs buy/hold pp","Chênh CAGR với nắm giữ đpt"),
+          "mdd":"MDD %","open":t("미청산","Open","Vị thế mở"),"enough_samples":t("표본","Sample","Mẫu")}
+    keys=["strategy","days","trades","winrate","avg","median"]
+    if track=="short": keys=["rank",*keys,"daily"] if "rank" in table else [*keys,"daily"]
+    keys+= ["cagr","excess_cagr","mdd","open","enough_samples"]
+    return table[keys].rename(columns=cols).round(3 if track=="short" else 1)
+
+
 def render_backtest(t,code,name,symbol):
-    st.subheader(t("10년 전략 백테스트","10-year strategy backtest","Kiểm định chiến lược 10 năm"))
+    st.subheader(t("3트랙 전략 백테스트","Three-track backtest","Kiểm định ba nhóm chiến lược"))
     st.write(f"**{name} · {code}**")
-    st.caption(t("A 장기 바닥 · B 상승 추세 눌림목 · C 중장기 추세 전환. 9개 중 6개 이상, 주봉·월봉 각각 2개 이상 공통 적용.",
-                 "A long-term base · B uptrend pullback · C trend reversal. All require 6/9 and at least 2 weekly and 2 monthly conditions.",
-                 "A đáy dài hạn · B điều chỉnh trong xu hướng tăng · C đảo chiều. Mỗi chiến lược cần 6/9 và ít nhất 2 điều kiện tuần, 2 điều kiện tháng."))
-    st.caption(t("일봉 30 / 주봉 30 / 월봉 40에 중기 +5, 장기 +10. 완료 봉, 다음 시가, 편도 비용. 현재 재무조건은 과거에 적용하지 않습니다.",
-                 "Daily 30 / weekly 30 / monthly 40, +5 medium, +10 long. Completed bars, next open, per-side costs. No historical financial filter.",
-                 "Ngày 30 / tuần 30 / tháng 40, +5 trung hạn, +10 dài hạn. Nến hoàn tất, giá mở cửa kế tiếp, chi phí mỗi chiều. Không lọc tài chính quá khứ."))
+    track=st.radio(t("투자기간","Investment horizon","Thời hạn đầu tư"),list(TRACKS),index=2,
+                   format_func=lambda k:track_label(t,k),horizontal=True,key="bt_track")
+    if track=="short":
+        st.caption(t("RSI(14) 30 회복 · MACD(12,26,9) 골든크로스 · 과매도 스토캐스틱(5,3) · 볼린저(20,2σ) 하단 회복 · 20일 이평선 및 고점 돌파. 규칙 고정, 1·3·5·10·21거래일 비교.",
+                     "Fixed RSI(14) 30 recovery, MACD(12,26,9), oversold stochastic(5,3), Bollinger(20,2σ) recovery, 20-day MA and high breakouts. Compare 1/3/5/10/21 sessions.",
+                     "Quy tắc cố định: RSI(14) phục hồi 30, MACD(12,26,9), stochastic(5,3) quá bán, Bollinger(20,2σ), MA và đỉnh 20 ngày. So sánh 1/3/5/10/21 phiên."))
+    else:
+        st.caption(t("A 장기 바닥 · B 상승 추세 눌림목 · C 중장기 추세 전환. 9개 중 6개 이상, 주봉·월봉 각각 2개 이상. 기존 신호 유지.",
+                     "A long-term base · B uptrend pullback · C trend reversal. Original signals: ≥6/9, ≥2 weekly and monthly each.",
+                     "A đáy dài hạn · B điều chỉnh tăng · C đảo chiều. Giữ tín hiệu gốc: ≥6/9, ≥2 điều kiện tuần và tháng."))
+    st.caption(t("완료 일봉 · 다음 시가 진입 · 다음 시가 청산 · 비용 반영. 장기 보유기간은 252거래일=약 1년. 현재 재무조건은 과거에 적용하지 않습니다.",
+                 "Completed bars; next-open entry and exit; costs included. 252 sessions ≈ one year. No retrospective current financial filter.",
+                 "Nến đã hoàn tất; vào/ra tại giá mở cửa tiếp theo; có chi phí. 252 phiên ≈ một năm. Không áp bộ lọc tài chính hiện tại về quá khứ."))
     cost=st.number_input(t("편도 거래비용 (bp)","Cost per side (bp)","Chi phí một chiều (bp)"),0,300,15,key="bt_cost")
     key=(code,cost)
     if st.button(t("백테스트 실행","Run backtest","Chạy kiểm định"),key="run_bt",type="primary"):
         try:
-            with st.spinner(t("가격 조회 및 계산 중","Loading prices and calculating","Đang tải và tính toán")):
+            with st.spinner(t("세 트랙 가격 조회 및 계산","Loading and calculating three tracks","Tải và tính ba nhóm")):
                 d=price_history(symbol)
                 start=pd.Timestamp(date.today())-pd.DateOffset(years=10)
-                table,curves,benchmark=summarize(d,signals(d),cost,start)
-                st.session_state["_bt_result"]=(key,table,curves,benchmark)
+                reports={}
+                for tr in TRACKS:
+                    for period in ("full","recent"):
+                        reports[(tr,period)]=track_summary(d,tr,cost,start,period)
+                st.session_state["_bt_3track"]=(key,reports)
         except Exception:
-            st.session_state.pop("_bt_result",None)
+            st.session_state.pop("_bt_3track",None)
             st.error(t("가격 데이터 또는 계산 오류. 잠시 후 다시 시도하세요.","Price or calculation unavailable. Please retry.","Lỗi dữ liệu hoặc tính toán. Vui lòng thử lại."))
-    saved=st.session_state.get("_bt_result")
+    saved=st.session_state.get("_bt_3track")
     if not saved or saved[0]!=key:
         return
-    _,table,curves,benchmark=saved
+    _,reports=saved
+    period=st.radio(t("성과 기간","Evaluation period","Giai đoạn đánh giá"),["full","recent"],index=int(track=="short"),
+                    format_func=lambda k:t("전체 10년","Full 10 years","Toàn bộ 10 năm") if k=="full" else t("최근 4년 별도 확인","Recent 4-year check","Kiểm tra 4 năm gần đây"),
+                    horizontal=True,key="bt_period_"+track)
+    table,curves,benchmark=reports[(track,period)]
     st.caption(f"{benchmark.index[0].date()} – {benchmark.index[-1].date()} · {len(benchmark):,} "+t("거래일","sessions","phiên"))
-    if len(benchmark)<2300:
-        st.warning(t("10년보다 짧은 가격 이력입니다.","Less than ten years of price history.","Dữ liệu giá dưới mười năm."))
-    if not table.trades.any():
-        st.info(t("완료 거래가 없습니다. 매매 신호가 없거나 아직 청산되지 않았습니다.",
-                  "No completed trades; signals may be absent or still open.",
-                  "Không có giao dịch hoàn tất; có thể chưa có tín hiệu hoặc chưa đóng."))
-    labels=[t("전략","Strategy","Chiến lược"),t("보유일","Holding days","Ngày giữ"),
-            t("완료 거래","Trades","Giao dịch"),t("승률 %","Win rate %","Tỷ lệ thắng %"),
-            t("평균 %","Avg return %","Lợi nhuận TB %"),t("누적 %","Total return %","Tổng %"),
-            "MDD %",t("미청산","Open position","Vị thế mở")]
-    result=table.copy();result.columns=labels
+    if (period=="full" and len(benchmark)<2300) or (period=="recent" and len(benchmark)<850):
+        st.warning(t("목표 검증기간보다 짧은 가격 이력입니다.","Price history is shorter than the target window.","Lịch sử giá ngắn hơn giai đoạn mục tiêu."))
+    h=st.select_slider(t("비교 보유기간","Comparison holding period","Thời gian giữ so sánh"),options=TRACKS[track],
+                       value=TRACKS[track][0],format_func=lambda d:hold_label(t,d),key="bt_hold_"+track)
+    selected=table[table.days.eq(h)].copy()
+    if track=="short": selected=rank_performance(selected)
+    if not selected.trades.any():
+        st.info(t("완료 거래가 없습니다. 승률은 계산하지 않습니다.","No completed trades; no win rate.","Không có giao dịch hoàn tất; không tính tỷ lệ thắng."))
+    st.caption(t("20회 미만 거래는 표본 부족입니다. 최근 4년 구간은 고정 규칙의 별도 확인이며, 미래 성과 또는 독립적인 최종 표본 외 검증을 보장하지 않습니다.",
+                 "Fewer than 20 trades are flagged as sparse. Recent four years check fixed rules; it is not a guarantee or untouched final holdout.",
+                 "Dưới 20 giao dịch là mẫu ít. Bốn năm gần đây kiểm tra quy tắc cố định; không bảo đảm tương lai hay mẫu kiểm định độc lập cuối cùng."))
     from display_units import table_unit
-    table_unit(t,t("거래일 · 회 · %","Trading days · count · %","Phiên giao dịch · số lần · %"))
-    st.dataframe(result.round(1),hide_index=True,width="stretch")
-    hold=st.select_slider(t("차트 보유일","Chart holding days","Số ngày giữ trên biểu đồ"),options=HORIZONS,value=63,key="bt_hold")
-    chart=pd.DataFrame({mode:curves[(mode,hold)] for mode in STRATEGIES})
+    table_unit(t,t("거래일 · 회 · % · %p","Sessions · count · % · pp","Phiên · số lần · % · đpt"))
+    st.dataframe(performance_table(t,selected,track),hide_index=True,width="stretch")
+    st.caption(t("매수 후 보유 연환산 수익률","Buy & hold CAGR","CAGR mua và giữ")+f" {float(selected.benchmark_cagr.iloc[0]):.1f}%")
+    methods=SHORT_METHODS if track=="short" else STRATEGIES
+    chart=pd.DataFrame({mode:curves[(mode,h)] for mode in methods})
     chart[t("매수 후 보유","Buy & hold","Mua và giữ")]=benchmark
     st.line_chart((chart-1)*100,y_label="%")
-    st.download_button(t("백테스트 CSV","Backtest CSV","CSV kiểm định"),
-                       table.to_csv(index=False).encode("utf-8-sig"),f"{code}_strategies.csv")
-    st.caption(t("미청산 포지션은 마지막 종가로 평가하며 승률에서는 제외합니다. 단일 종목의 기술적 연구이며 과거 수익률은 미래 결과를 보장하지 않습니다.",
-                 "Open positions are marked at the last close and excluded from win rate. Single-stock technical study; past returns do not guarantee future results.",
-                 "Định giá vị thế mở theo giá đóng cửa cuối và loại khỏi tỷ lệ thắng. Kết quả quá khứ không bảo đảm tương lai."))
+    with st.expander(t("전체 보유기간 결과","All holding periods","Tất cả thời gian giữ")):
+        st.dataframe(performance_table(t,table,track),hide_index=True,width="stretch")
+    csv=pd.concat([v[0].assign(track=k[0],period=k[1],start=str(v[2].index[0].date()),end=str(v[2].index[-1].date())) for k,v in reports.items()],ignore_index=True)
+    st.download_button(t("세 트랙 백테스트 CSV","All three tracks CSV","CSV cả ba nhóm"),csv.to_csv(index=False).encode("utf-8-sig"),f"{code}_three_tracks.csv")
+    st.caption(t("일 환산 수익률은 완료 거래별 보유 수익률의 기하 환산 평균입니다. CAGR은 현금 대기까지 포함한 전체 검증기간 자산곡선 기준, MDD는 최대낙폭. 미청산은 승률에서 제외합니다.",
+                 "Daily equivalent averages geometric per-trade daily returns. CAGR includes idle cash over the full evaluation window; MDD is max drawdown. Open positions excluded from win rate.",
+                 "% ngày là trung bình lợi nhuận quy đổi hình học từng giao dịch. CAGR gồm tiền chờ trong cả kỳ; MDD là sụt giảm tối đa. Vị thế mở không tính tỷ lệ thắng."))
