@@ -51,8 +51,12 @@ def reset_weights():
 def main():
     st.set_page_config(page_title="MyStockQuant", layout="wide")
     st.markdown("""<style>
-    .block-container{max-width:1180px;padding-top:3.3rem;padding-bottom:7rem}
-    .brand{color:#087d70;font:bold 21px system-ui;letter-spacing:-.7px}
+    .block-container{max-width:1180px;padding-top:4rem;padding-bottom:7rem}
+    .brand{color:#087d70;font:bold clamp(16px,3.5vw,21px) system-ui;letter-spacing:-.6px;line-height:1.3;white-space:nowrap}
+    .st-key-msq_topbar [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;align-items:center;gap:8px}
+    .st-key-msq_topbar [data-testid="stColumn"]{min-width:0!important}
+    .st-key-msq_topbar [data-testid="stColumn"]:first-child{flex:1 1 auto!important;width:auto!important}
+    .st-key-msq_topbar [data-testid="stColumn"]:last-child{flex:0 0 clamp(92px,31vw,155px)!important;width:auto!important}
     .hero{background:#0b303b;color:white;border-radius:18px;padding:24px;
     display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
     .hero small{color:#9fe4d2;letter-spacing:1px}
@@ -80,26 +84,29 @@ def main():
       z-index:1000;background:var(--background-color,#fff);border-top:1px solid #829fae55;
       box-shadow:0 -4px 20px #102b3620;padding:6px 12px calc(8px + env(safe-area-inset-bottom));
       margin:0!important}
-    .st-key-bottom_nav [data-testid="stRadio"]{max-width:820px;margin:0 auto;width:100%}
-    .st-key-bottom_nav [role="radiogroup"]{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px!important}
-    .st-key-bottom_nav label[data-baseweb="radio"]{justify-content:center;min-height:45px;margin:0!important;
-      padding:7px 2px;border-radius:9px;min-width:0;text-align:center;font-weight:600}
-    .st-key-bottom_nav label[data-baseweb="radio"]:has(input:checked){background:#0da78a22;color:#087d70}
-    .st-key-bottom_nav label[data-baseweb="radio"] > div:first-child{
-      width:0!important;height:0!important;min-width:0!important;flex-shrink:0;opacity:0;margin:0!important}
-    .st-key-bottom_nav label[data-baseweb="radio"]:focus-within{outline:2px solid #0da78a;outline-offset:1px}
-    @media(max-width:640px){.block-container{padding:3rem 1rem 7rem}
+    .st-key-bottom_nav [data-testid="stButtonGroup"]{max-width:820px;margin:0 auto;width:100%}
+    .st-key-bottom_nav [data-testid="stButtonGroup"] [role="group"]{
+      display:flex!important;flex-wrap:nowrap!important;gap:3px;width:100%;overflow:visible}
+    .st-key-bottom_nav button[data-variant="segmented_control"]{
+      flex:1 1 0!important;min-width:0!important;min-height:44px;
+      padding:6px 3px!important;border:0!important;border-radius:9px!important;
+      background:transparent;white-space:normal;text-align:center;font-weight:600}
+    .st-key-bottom_nav button[data-variant="segmented_control"][aria-pressed="true"]{
+      background:#0da78a22!important;color:#087d70!important}
+    .st-key-bottom_nav button[data-variant="segmented_control"]:focus-visible{outline:2px solid #0da78a;outline-offset:1px}
+    @media(max-width:640px){.block-container{padding:4.1rem 1rem 7rem}
     .hero{padding:16px}.hero section{width:100%}
     .msq-home-title{padding-top:18px}
     .msq-factor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
     .st-key-bottom_nav{padding-inline:4px}
-    .st-key-bottom_nav label[data-baseweb="radio"]{font-size:12px;line-height:1.2}
-    .st-key-bottom_nav label[data-baseweb="radio"] p{font-size:12px}
+    .st-key-bottom_nav button[data-variant="segmented_control"] p{font-size:11px;line-height:1.2}
     }
-    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.2</span></div>""", unsafe_allow_html=True)
+    </style>""", unsafe_allow_html=True)
     languages=["한국어","English","Tiếng Việt"]
-    _,lang_col=st.columns([3,1])
-    lang=languages.index(lang_col.selectbox("Language",languages,key="language",label_visibility="collapsed"))
+    with st.container(key="msq_topbar"):
+        brand_col,lang_col=st.columns([3,1],vertical_alignment="center")
+        brand_col.markdown('<div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.3</span></div>',unsafe_allow_html=True)
+        lang=languages.index(lang_col.selectbox("Language",languages,key="language",label_visibility="collapsed"))
 
     def t(ko,en,vi):
         return (ko,en,vi)[lang]
@@ -124,8 +131,8 @@ def main():
            2:t("백테스트","Backtest","Kiểm định")}
     st.session_state.setdefault("view",4)
     with st.container(key="bottom_nav"):
-        mode=st.radio(t("페이지","Page","Trang"),[4,0,1,3,2],horizontal=True,
-                      label_visibility="collapsed",format_func=pages.get,key="view",width="stretch")
+        mode=st.segmented_control(t("페이지","Page","Trang"),[4,0,1,3,2],required=True,
+                      label_visibility="collapsed",format_func=pages.get,key="view",width="stretch",wrap=False)
 
     def pick_company():
         if st.session_state.get("company") in directory:
@@ -138,18 +145,26 @@ def main():
             st.session_state.view=0
     if mode==4:
         intro(t)
-    with st.container(key="home_search" if mode==4 else "company_search"):
-        if mode==4:
-            search_col,button_col=st.columns([5,1])
-        else:
-            search_col=st.container()
-        code=search_col.selectbox(t("종목 검색","Search stocks","Tìm cổ phiếu"),codes,index=None,key="company",
-            format_func=lambda k:search_label(k,directory),on_change=pick_company,
-            label_visibility="collapsed" if mode==4 else "visible",
-            placeholder=t("기업명 · 한글/영문 · 티커 검색","Search a company name or ticker","Tìm tên công ty hoặc mã"))
-        if mode==4:
-            button_col.button(t("분석","Analyze","Phân tích"),key="home_analyze",type="primary",
-                              disabled=code is None,on_click=open_from_home,width="stretch")
+    if mode in (1,3):
+        # Ranking/screening do not need a duplicate stock search. Preserve the
+        # selected stock explicitly while its widget is not rendered.
+        code=st.session_state.get("company")
+        if code not in directory:
+            code=None
+        st.session_state.company=code
+    else:
+        with st.container(key="home_search" if mode==4 else "company_search"):
+            if mode==4:
+                search_col,button_col=st.columns([5,1])
+            else:
+                search_col=st.container()
+            code=search_col.selectbox(t("종목 검색","Search stocks","Tìm cổ phiếu"),codes,index=None,key="company",
+                format_func=lambda k:search_label(k,directory),on_change=pick_company,
+                label_visibility="collapsed" if mode==4 else "visible",
+                placeholder=t("기업명 · 한글/영문 · 티커 검색","Search a company name or ticker","Tìm tên công ty hoặc mã"))
+            if mode==4:
+                button_col.button(t("분석","Analyze","Phân tích"),key="home_analyze",type="primary",
+                                  disabled=code is None,on_click=open_from_home,width="stretch")
     if mode==4:
         st.caption(t("한국 · 미국 종목 검색","Search South Korean and US securities","Tìm cổ phiếu Hàn Quốc và Hoa Kỳ")+f" · {len(codes):,}")
     labels = [t("수익성","Profitability","Khả năng sinh lời"),
