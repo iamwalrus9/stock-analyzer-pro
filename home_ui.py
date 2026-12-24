@@ -37,8 +37,9 @@ def intro(t):
 def holding_examples(path=None):
     """Actual completed-trade averages from the saved fixed-candidate A study.
 
-    Require all preset horizons; never select only the best results. These are
-    not the per-share valuation-line returns or realized portfolio performance.
+    Validate every stored horizon, including the 36-month result retained in
+    detailed research. The home page displays the requested fixed 12/24 months.
+    These are not valuation-line returns or realized portfolio performance.
     """
     path=Path(path) if path else Path(__file__).with_name("research_snapshot.csv")
     data=pd.read_csv(path)
@@ -60,10 +61,7 @@ def holding_examples(path=None):
 
 
 def home_content(t,weights,target):
-    st.subheader(t("보유기간별 평균 수익률","Average return by holding period","Lợi nhuận trung bình theo thời gian giữ"))
-    st.caption(t("10년 가격 신호 연구 · 한·미 현재 후보군 · 완료 거래 평균 수익률",
-                 "10-year price-signal study · current KR/US candidates · mean closed-trade return",
-                 "Nghiên cứu tín hiệu giá 10 năm · ứng viên KR/US hiện tại · lợi nhuận TB giao dịch đã đóng"))
+    st.subheader(t("평균 수익률","Average return","Lợi nhuận trung bình"))
     try:
         demo=holding_examples()
     except (OSError,ValueError,KeyError,TypeError):
@@ -71,7 +69,7 @@ def home_content(t,weights,target):
         return
 
     cards=[]
-    for r in demo.itertuples(index=False):
+    for r in demo[demo.days.isin([252,504])].itertuples(index=False):
         label=f"{int(r.days/21)}{t('개월',' months',' tháng')}"
         avg=f"{r.avg:+.1f}%"
         win=t(f"승률 {r.winrate:.1f}%",f"Win {r.winrate:.1f}%",f"Thắng {r.winrate:.1f}%")
@@ -84,24 +82,13 @@ def home_content(t,weights,target):
     n=int(first["companies"])
     stamp=first["asof"]
     fee=f'{first["fee_bps"]/100:.2f}%'
-    st.caption(t(f"{n}종목 · 기준일 {stamp} · 편도 비용 {fee}",
-                 f"{n} stocks · {stamp} · Cost {fee}/side",
-                 f"{n} mã · {stamp} · Phí {fee}/chiều"))
-    # Keep material context adjacent to the summary, even though the detailed
-    # benchmark table and technical rules no longer clutter the landing page.
-    st.caption(t("개별 완료 거래의 과거 평균이며 포트폴리오 연복리 수익률이 아닙니다. 현재 후보군의 선택·생존 편향이 있습니다.",
-                 "Historical mean of individual closed trades, not portfolio CAGR. Current-candidate selection and survivorship bias apply.",
-                 "Trung bình giao dịch đã đóng trong quá khứ, không phải CAGR danh mục. Có thiên lệch chọn mẫu và sống sót."))
-    st.caption(t("기존 3,000억 원 기준 후보 연구입니다. 시장 대비 우위나 새로운 500억 원 기준의 성과를 입증하지 않습니다.",
-                 "Study of prior KRW 300bn candidates; does not establish market outperformance or results of the new KRW 50bn threshold.",
-                 "Nghiên cứu ứng viên theo ngưỡng 300 tỷ KRW cũ; chưa chứng minh vượt thị trường hay kết quả của ngưỡng 50 tỷ KRW mới."))
-    st.caption(t("MyStockQuant Line 자체의 과거 보유 성과는 시점별 재무·자본구조 검증이 완료된 후 별도로 표시합니다.",
-                 "Historical MyStockQuant Line holding performance will be shown separately after point-in-time financial and capital-structure validation.",
-                 "Hiệu quả nắm giữ theo MyStockQuant Line sẽ hiển thị riêng sau khi xác minh dữ liệu tại từng thời điểm."))
-    st.button(t("상세 성과 · 위험 확인","Detailed results & risk","Chi tiết hiệu quả và rủi ro"),key="home_research",on_click=open_research)
-    st.caption(t("세금·슬리피지·환율 미반영. 미래 수익을 보장하지 않습니다.",
-                 "Taxes, slippage and FX excluded. No guarantee of future returns.",
-                 "Chưa gồm thuế, trượt giá, tỷ giá. Không đảm bảo lợi nhuận tương lai."))
+    st.caption(t(f"과거 백테스트 · {n}종목 · {stamp} · 편도 비용 {fee}",
+                 f"Backtest · {n} stocks · {stamp} · Cost {fee}/side",
+                 f"Kiểm định quá khứ · {n} mã · {stamp} · Phí {fee}/chiều"))
+    st.caption(t("기술적 전략의 완료 거래 평균 · 기존 시총 3,000억 원 기준. 표본 편향 및 세금·슬리피지·환율 미반영. 실제 투자·가치선 수익률이 아닙니다.",
+                 "Mean closed trade of a technical strategy · prior KRW 300bn cap screen. Sample bias; taxes, slippage and FX excluded. Not realized or valuation-line returns.",
+                 "Lợi nhuận TB giao dịch đã đóng của chiến lược kỹ thuật · ngưỡng vốn hóa 300 tỷ KRW cũ. Lệch mẫu; chưa gồm thuế, trượt giá và tỷ giá. Không phải lợi nhuận thực tế hay đường định giá."))
+    st.button(t("전체 검증 · 위험 확인","Full results & risk","Toàn bộ kết quả và rủi ro"),key="home_research",on_click=open_research)
 
 def open_research():
     st.session_state.view=2
