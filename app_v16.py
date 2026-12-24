@@ -9,7 +9,7 @@ import streamlit as st
 
 from quality_engine import DEFAULT_WEIGHTS
 from ranking import FACTORS, evaluate
-from refresh import current, pulse, show_updates
+from refresh import current, pulse, public_refresh_notice
 from screen_ui import snapshot, render, render_research
 from watchlist import favorites
 from company_search import search_label
@@ -96,13 +96,18 @@ def main():
     .st-key-bottom_nav label[data-baseweb="radio"]{font-size:12px;line-height:1.2}
     .st-key-bottom_nav label[data-baseweb="radio"] p{font-size:12px}
     }
-    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.1</span></div>""", unsafe_allow_html=True)
+    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.2</span></div>""", unsafe_allow_html=True)
     languages=["한국어","English","Tiếng Việt"]
     _,lang_col=st.columns([3,1])
     lang=languages.index(lang_col.selectbox("Language",languages,key="language",label_visibility="collapsed"))
 
     def t(ko,en,vi):
         return (ko,en,vi)[lang]
+
+    if st.query_params.get("ops")=="1":
+        from ops_ui import render_ops
+        render_ops(t)
+        return
 
     account_panel(t)
     directory=markets.listings()
@@ -193,10 +198,7 @@ def main():
     universe, failures, window = current(snapshot())
     pulse(window)
     if mode!=0:
-        show_updates(universe,t)
-        if failures:
-            st.warning(", ".join(failures) + " · " + t("조회 실패로 저장 자료 표시",
-                        "Refresh failed, showing saved data", "Lỗi cập nhật, dùng dữ liệu đã lưu"))
+        public_refresh_notice(universe,failures,t)
         if mode==2:
             render_research(t,weights,multiple,universe)
         else:
@@ -246,10 +248,7 @@ def main():
     dashboard(code, scores, markets.yahoo_symbol(code, directory[code][1]), t,
               labels, weights, multiple, name(code), gate, score_summary)
     saved_panels()
-    show_updates(universe,t)
-    if failures:
-        st.warning(", ".join(failures) + " · " + t("조회 실패로 저장 자료 표시",
-                    "Refresh failed, showing saved data", "Lỗi cập nhật, dùng dữ liệu đã lưu"))
+    public_refresh_notice(universe,failures,t)
 
 
 @st.fragment(run_every=60)
