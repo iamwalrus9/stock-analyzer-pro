@@ -176,3 +176,15 @@ GitHub 저장소의 루트에 `legacy_app.py`, `scanner.py`, `requirements.txt`,
   stocks. Recent five shortcuts plus full-history dropdown, explicit lookup
   events only. All three interface languages remain. Vietnam exchange data
   are not connected.
+
+### v17.2 — Private operator view, clean public pages
+
+All detailed refresh, scheduled-run and background-save captions are removed
+from public pages, and the public UI no longer polls the job-status endpoint.
+A plain stale-data warning remains when a failed refresh uses records more than
+30 minutes old or their timestamp is missing. Read-only operations view:
+append `?ops=1` to the app URL, set a new strong `MSQ_OPS_PASSWORD` (at least
+20 characters) in the Streamlit app Secrets or environment, then unlock.
+No default password; the unlock expires after 30 minutes. Only an explicit
+status request loads diagnostics. Existing backend status endpoint is unchanged;
+this update gates the in-app operator display, not the underlying API.
