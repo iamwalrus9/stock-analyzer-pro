@@ -38,11 +38,33 @@ def apply(profile):
     s.target_multiple = profile["state"]["target"]
     s["_synced"] = time.monotonic()
     s.pop("_problem", None)
+    s.pop("_login_prompt", None)
+
+
+def signed_in():
+    """Only a server-verified account profile and credential unlock member UI."""
+    s=st.session_state
+    profile=s.get("_profile")
+    token=s.get("_token")
+    return bool(isinstance(token,str) and token and isinstance(profile,dict)
+                and "state" in profile and "etag" in profile and s.get("_problem")!=401)
+
+
+def request_login():
+    st.session_state["_login_prompt"]=True
+
+
+def login_prompt(t,key):
+    st.info(t("전체 목록과 상세 기능은 로그인 후 이용할 수 있습니다.",
+              "Sign in to access the full list and advanced features.",
+              "Đăng nhập để xem toàn bộ danh sách và các tính năng nâng cao."))
+    st.button(t("로그인 · 전체 보기","Sign in · view all","Đăng nhập · xem tất cả"),
+              key=key,type="primary",on_click=request_login)
 
 
 def disconnect():
     s = st.session_state
-    for k in ("_profile","_token","_show_once","_synced","_problem","_pending","_remote"):
+    for k in ("_profile","_token","_show_once","_synced","_problem","_pending","_remote","_login_prompt","_risk_live"):
         s.pop(k,None)
     s.update(DEFAULT_WEIGHTS)
     s.target_multiple = 10
@@ -130,6 +152,8 @@ def identity_panel(t, link=False):
 
 def account_panel(t):
     s = st.session_state
+    if s.get("_problem")==401 and "_token" in s:
+        disconnect()
     if "_remote" in s:
         apply(s.pop("_remote"))
     if "_token" in s:
@@ -158,7 +182,7 @@ def account_panel(t):
             b.button(t("로그아웃","Sign out","Đăng xuất"),on_click=disconnect)
         poll()
         return
-    with st.expander(t("로그인 · 계정 만들기","Sign in · create account","Đăng nhập · tạo tài khoản")):
+    with st.expander(t("로그인 · 계정 만들기","Sign in · create account","Đăng nhập · tạo tài khoản"),expanded=bool(s.get("_login_prompt"))):
         st.caption(t("새 계정은 개인 로그인 키를 발급합니다. 다른 기기에도 같은 키를 입력하세요. 다른 사람과 공유하지 마세요.",
                      "New accounts use a private login key. Enter the same key on other devices. Never share it.",
                      "Tạo tài khoản để nhận khóa riêng. Dùng cùng khóa trên thiết bị khác. Không chia sẻ khóa."))
