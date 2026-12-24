@@ -6,7 +6,9 @@ import streamlit as st
 from ranking import FACTORS, rank
 from universe import directory
 from display_units import table_unit
-from eligibility import gate_frame
+from eligibility import gate_frame, SMALL_CAP_KRW
+from quality_engine import DEFAULT_WEIGHTS
+from accounts import login_prompt
 from technical_scan import render_technical_scan, render_track_research
 from risk_lab import render_risk_lab
 from point_in_time import render_pit_lab
@@ -36,10 +38,15 @@ def market_name(t,market):
             "ALL":t("전체","All","Tất cả")}[market]
 
 
-def render(t, labels, weights, target, data, page="ranking"):
+PREVIEW_LIMIT=5
+
+def render(t, labels, weights, target, data, page="ranking", member=False):
     screening=page=="screen"
     st.subheader(t("종목 스크리너","Stock screener","Bộ lọc cổ phiếu") if screening else
                  t("국가별 우량주 랭킹","Country rankings","Xếp hạng theo quốc gia"))
+    if screening and not member:
+        login_prompt(t,"screen_login")
+        return
     if screening:
         cols=st.columns(3)
         saved_market,saved_quality,saved_discount=st.session_state.get("filters",(0,60,10))
@@ -54,12 +61,15 @@ def render(t, labels, weights, target, data, page="ranking"):
                 format_func=lambda k:market_name(t,k),key="rank_country")
         st.session_state["_rank_country"]=market
         quality,discount=60,10
-        st.caption(t("순위 기준: 품질 60점 이상 · EV 할인율 10% 이상. 별도 조건 검색은 스크리너에서.",
-                     "Ranking: quality ≥60 · EV discount ≥10%. Use the screener for custom filters.",
-                     "Xếp hạng: chất lượng ≥60 · chiết khấu EV ≥10%. Tùy chỉnh trong bộ lọc."))
-        st.caption(t("지원 시장: 한국 · 미국 (베트남 시장 데이터 미연동)",
-                     "Markets: South Korea · United States (Vietnam market not connected)",
-                     "Thị trường: Hàn Quốc · Hoa Kỳ (chưa kết nối dữ liệu Việt Nam)"))
+        # A guest cannot enumerate the full ranking by changing model weights.
+        if not member:
+            weights,target=DEFAULT_WEIGHTS,10
+        else:
+            size=st.radio(t("기업 규모","Company size","Quy mô công ty"),["all","large","small"],
+                          horizontal=True,key="rank_size",format_func=lambda v:{
+                              "all":t("전체 500억+","All ≥50bn","Tất cả ≥50 tỷ"),
+                              "large":t("3,000억+","≥300bn","≥300 tỷ"),
+                              "small":t("500~3,000억 미만","50–<300bn","50–<300 tỷ")}[v])
     if market in ("KR","US"):
         data = data[data.market == market]
     if not sum(weights[k] for k in FACTORS):
@@ -67,14 +77,17 @@ def render(t, labels, weights, target, data, page="ranking"):
                      "Chọn ít nhất một trọng số chất lượng dương."))
         return
     data = gate_frame(data)
+    if not screening and member and size!="all":
+        caps=pd.to_numeric(data.get("cap_krw",pd.Series(float("nan"),index=data.index)),errors="coerce")
+        data=data[caps.ge(SMALL_CAP_KRW) if size=="large" else caps.lt(SMALL_CAP_KRW)]
     verified=data[data.gate.eq("pass")]
     unknown=data[data.gate.eq("missing") & data.reason.eq("ok")]
     finance=data[data.gate.eq("finance")]
     result=rank(verified,weights,target,quality,discount)
     verified_ranked=result.copy()
-    st.caption(t("재무 기준: 시가총액 3,000억 원 이상 · ROE 5% 이상 · 부채비율 200% 이하 · 영업이익 흑자. 금융주 별도.",
-                 "Financial screen: KRW 300bn equivalent market cap, ROE ≥5%, debt/equity ≤200%, positive operating profit. Finance separate.",
-                 "Tiêu chí tài chính: vốn hóa tương đương 300 tỷ KRW, ROE ≥5%, nợ/vốn ≤200%, lợi nhuận hoạt động dương. Tách tài chính."))
+    st.caption(t("재무 기준: 시가총액 500억 원 이상 · ROE 5% 이상 · 부채비율 200% 이하 · 영업이익 흑자. 금융주 별도.",
+                 "Financial screen: KRW 50bn equivalent market cap, ROE ≥5%, debt/equity ≤200%, positive operating profit. Finance separate.",
+                 "Tiêu chí tài chính: vốn hóa tương đương 50 tỷ KRW, ROE ≥5%, nợ/vốn ≤200%, lợi nhuận hoạt động dương. Tách tài chính."))
     st.caption(t("재무 통과","Financial pass","Đạt tài chính")+f" {len(verified):,} · "+
                t("재무 미검증 (평가 가능)","Unverified (scorable)","Chưa xác minh (có điểm)")+f" {len(unknown):,} · "+
                t("금융주 별도","Finance separate","Tài chính riêng")+f" {len(finance):,}")
@@ -85,6 +98,9 @@ def render(t, labels, weights, target, data, page="ranking"):
         result=rank(unknown,weights,target,quality,discount)
     elif not unknown.empty:
         st.caption(t("재무 미검증 종목은 후보에서 제외됩니다.","Unverified securities are excluded from candidates.","Mã chưa xác minh bị loại khỏi danh sách."))
+    if not screening:
+        render_ranking(t,result,member,labels)
+        return
     st.markdown(f"**{len(result):,} / {len(data):,}** · {target}× " +
                 t("영업이익","operating income","lợi nhuận hoạt động"))
     # Show the actual mandatory financial inputs, not just the derived score.
@@ -154,8 +170,68 @@ def render(t, labels, weights, target, data, page="ranking"):
 
 
 
-def render_research(t,weights,target,data):
+def render_ranking(t,result,member,labels):
+    """Only the visible, authorized rows reach the browser or selection callback."""
+    total=len(result)
+    visible=result.copy() if member else result.head(PREVIEW_LIMIT).copy()
+    st.caption(t(f"전체 {total:,}종목 · "+("전체 순위" if member else f"상위 {len(visible)}개 미리보기"),
+                 f"{total:,} stocks · "+("Full ranking" if member else f"Top {len(visible)} preview"),
+                 f"{total:,} mã · "+("Toàn bộ xếp hạng" if member else f"Xem trước {len(visible)} mã")))
+    st.caption(t("시가총액 3,000억 원 미만은 소형주로 표시합니다. 변동성·유동성 위험이 높을 수 있습니다.",
+                 "Below KRW 300bn is marked small-cap; volatility and liquidity risk may be higher.",
+                 "Dưới 300 tỷ KRW được đánh dấu vốn hóa nhỏ; biến động và rủi ro thanh khoản có thể cao hơn."))
+    if visible.empty:
+        st.info(t("조건을 충족한 종목이 없습니다.","No matches.","Không có kết quả phù hợp."))
+    else:
+        for field in ("cap_krw","roe_pct","debt_pct"):
+            if field not in visible:visible[field]=float("nan")
+        rank_label=t("순위","Rank","Hạng")
+        company=t("기업","Company","Doanh nghiệp")
+        score=t("점수","Score","Điểm")
+        discount=t("할인율 %","Discount %","Chiết khấu %")
+        cap=t("시총 (억 원)","Cap (100m KRW)","Vốn hóa (100 triệu KRW)")
+        small=t("소형주","Small-cap","Vốn hóa nhỏ")
+        table=pd.DataFrame({
+            rank_label:visible.index.astype(int),
+            company:[f"{r.name} · {r.code}"+(f" · {small}" if pd.notna(r.cap_krw) and r.cap_krw<SMALL_CAP_KRW else "") for r in visible.itertuples()],
+            score:visible.score.round(1).to_numpy(),
+            discount:visible.discount.round(1).to_numpy(),
+            cap:(visible.cap_krw/1e8).round(0).to_numpy(),
+        })
+        if member:
+            detail=st.checkbox(t("세부 평가 점수 표시","Show factor scores","Hiện điểm thành phần"),key="show_rank_factors")
+            if detail:
+                table[t("품질","Quality","Chất lượng")]=visible.quality.round(1).to_numpy()
+                table["ROE %"]=visible.roe_pct.round(1).to_numpy()
+                table[t("부채비율 %","Debt/equity %","Nợ/vốn %")]=visible.debt_pct.round(1).to_numpy()
+                for col,label in zip([*FACTORS,"valuation"],labels):
+                    table[label]=visible[col].round(1).to_numpy()
+        st.dataframe(table,hide_index=True,width="stretch",height=min(520,40+35*len(table)),
+                     column_config={rank_label:st.column_config.NumberColumn(format="%d",width="small"),
+                                    score:st.column_config.NumberColumn(format="%.1f"),
+                                    discount:st.column_config.NumberColumn(format="%.1f"),
+                                    cap:st.column_config.NumberColumn(format="%d")},
+                     key="ranked",selection_mode=["single-row","single-cell"],
+                     on_select=lambda:open_ranked(visible.code.tolist(),"ranked"))
+        st.caption(t("종목을 클릭하면 가치평가로 이동합니다.","Select a stock to open valuation.","Chọn mã để xem định giá."))
+        if member:
+            export=visible.copy()
+            export.insert(0,"rank",visible.index)
+            st.download_button(t("전체 순위 CSV","Full ranking CSV","CSV toàn bộ xếp hạng"),
+                               export.to_csv(index=False).encode("utf-8-sig"),"ranking.csv",key="rank_download")
+    if not member:
+        login_prompt(t,"rank_login")
+
+
+def render_research(t,weights,target,data,member=False):
     st.subheader(t("전체 전략 연구","Portfolio strategy research","Nghiên cứu chiến lược danh mục"))
+    if not member:
+        # Aggregate historical evidence and risks remain public; no bulk
+        # candidate listing or live candidate research is sent to guests.
+        render_track_research(t,pd.DataFrame(),())
+        render_risk_lab(t,pd.DataFrame(),())
+        login_prompt(t,"research_login")
+        return
     market=st.selectbox(t("연구 시장","Research market","Thị trường nghiên cứu"),["ALL","KR","US"],
                         format_func=lambda k:market_name(t,k),key="research_country")
     if market!="ALL":
