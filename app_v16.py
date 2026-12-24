@@ -57,9 +57,14 @@ def main():
     .hero strong{display:block;font:650 clamp(23px,3vw,34px) system-ui}
     .track{background:#97a9af33;border-radius:8px;margin:5px 0 16px}
     .track div{height:7px;border-radius:8px;background:#11a68b}
+    /* This chart is presentation-only: allow page scrolling through it. */
+    .st-key-ev_scenario_chart{touch-action:pan-y}
+    .st-key-ev_scenario_chart [data-testid="stPlotlyChart"]{
+        pointer-events:none;user-select:none;-webkit-user-select:none;
+    }
     @media(max-width:640px){.block-container{padding:3.6rem 1rem 2rem}
     .hero{padding:16px}.hero section{width:100%}}
-    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v16.7</span></div>""", unsafe_allow_html=True)
+    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v16.8</span></div>""", unsafe_allow_html=True)
     left, right = st.columns([2, 1])
     languages = ["한국어", "English", "Tiếng Việt"]
     lang = languages.index(right.selectbox("Language", languages))
@@ -271,14 +276,18 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
                             fill="tonexty" if scale == 1.2 else None,
                             fillcolor="rgba(16,180,154,.14)",
                             hovertemplate="%{y:,.2f}")
-        fig.update_layout(height=320, margin=dict(l=0,r=10,t=0,b=0), hovermode="x unified",
-                          legend=dict(orientation="h"), xaxis=dict(tickformat="d", dtick=2),
-                          yaxis=dict(rangemode="tozero", automargin=True))
+        fig.update_layout(height=320, margin=dict(l=0,r=10,t=0,b=0), hovermode=False, dragmode=False,
+                          legend=dict(orientation="h"), xaxis=dict(tickformat="d", dtick=2, fixedrange=True),
+                          yaxis=dict(rangemode="tozero", automargin=True, fixedrange=True))
         if market:
             fig.add_scatter(x=[year], y=[market_chart], mode="markers", marker=dict(size=12, color="#e88a39"),
                             name=t("직접 입력","Manual","Thủ công") if manual else t("참고 EV","Reference EV","EV tham chiếu"))
         if ev.notna().any():
-            st.plotly_chart(fig, width="stretch", config={"displayModeBar":False,"scrollZoom":False})
+            with st.container(key="ev_scenario_chart"):
+                st.plotly_chart(fig, width="stretch", config={
+                    "staticPlot": True, "displayModeBar": False,
+                    "scrollZoom": False, "doubleClick": False,
+                })
         st.caption(t("영업이익이 없거나 0 이하인 연도는 제외합니다.",
                      "Missing or nonpositive operating profit is excluded.",
                      "Bỏ qua năm thiếu lợi nhuận hoạt động hoặc lợi nhuận không dương."))
