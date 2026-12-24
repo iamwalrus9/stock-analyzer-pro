@@ -41,7 +41,8 @@ class LandingPage(unittest.TestCase):
         captions=[x.value for x in a.caption]
         self.assertIn("81종목 · 기준일 2026-12-24 · 편도 비용 0.15%",captions)
         self.assertTrue(any("포트폴리오 연복리 수익률이 아닙니다" in c for c in captions))
-        self.assertTrue(any("36개월" in c and "ETF보다 낮았습니다" in c for c in captions))
+        self.assertTrue(any("시장 대비 우위" in c and "500억 원 기준" in c for c in captions))
+        self.assertFalse(any("SPY" in c for c in captions))
         self.assertTrue(any("MyStockQuant Line 자체의" in c for c in captions))
         self.assertFalse(any("bound method" in text or "dtype:" in text for text in captions))
         for call in mocks[0:3]+mocks[4:6]:
