@@ -30,8 +30,8 @@ class Dashboard(unittest.TestCase):
     def test_controls(self, *_):
         app = AppTest.from_file("app.py", default_timeout=30).run()
         for language, code in zip(("한국어", "English", "Tiếng Việt"), ("005930", "035420", "120030")):
-            app.selectbox[1].select(language).run()
-            app.selectbox[0].select(code).run()
+            app.selectbox(key="language").select(language).run()
+            app.selectbox(key="company").select(code).run()
             self.assertFalse(app.exception)
             self.assertTrue(any(code in m.value and 'class="hero"' in m.value for m in app.markdown))
             self.assertEqual(len(app.get("plotly_chart")), 1)
@@ -68,6 +68,7 @@ class Dashboard(unittest.TestCase):
         {"ev":5e12,"cap":4e12,"price":100,"traded":pd.Timestamp.now(tz="UTC").isoformat()}))
     def test_auto_ev(self, *_):
         app = AppTest.from_file("app.py", default_timeout=30).run()
+        app.selectbox(key="company").select("005930").run()
         self.assertFalse(app.exception)
         self.assertEqual(app.metric[0].label,"최근 주가")
         self.assertEqual(app.metric[1].label,"MyStockQuant Line")
