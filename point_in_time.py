@@ -6,6 +6,7 @@ the authenticity, completeness, redistribution rights or revision provenance of 
 from pathlib import Path
 import numpy as np
 import pandas as pd
+from eligibility import MIN_CAP_KRW
 
 UNIVERSE_COLUMNS=("market","code","session","decision_at","known_at","market_cap_krw","listed","halted","managed","is_financial","instrument","source")
 FILING_COLUMNS=("market","code","fiscal_end","known_at","roe_pct","debt_pct","operating_profit","filing_id","source")
@@ -113,7 +114,7 @@ def historical_gate(universe,filings):
     mark(~z.instrument.eq("COMMON"),"excluded","non_common_instrument")
     mark(z.is_financial,"finance","finance_separate")
     mark(z.market_cap_krw.isna()|z.market_cap_krw.le(0),"missing","historical_market_cap_missing")
-    mark(z.market_cap_krw.lt(300_000_000_000),"fail","market_cap_below_300bn")
+    mark(z.market_cap_krw.lt(MIN_CAP_KRW),"fail","market_cap_below_50bn")
     mark(z.filing_known_at.isna(),"missing","filing_not_available")
     mark((z.session-z.fiscal_end).dt.days.gt(MAX_FUNDAMENTAL_AGE),"missing","stale_fundamentals")
     mark(z[["roe_pct","debt_pct","operating_profit"]].isna().any(axis=1),"missing","financial_metric_missing")
