@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 
 from quality_engine import DEFAULT_WEIGHTS
+from eligibility import assess_quality
 
 FACTORS = list(DEFAULT_WEIGHTS)[:-1]
 NON_EQUITY = r"\b(?:warrants?|rights?|units?|notes?|debentures?|bonds?|preferred)\b"
@@ -12,7 +13,7 @@ def scale(x, low, high):
     return ((x-low) * (100 / (high-low))).clip(0, 100)
 
 
-def features(frame, asof):
+def features(frame, asof, usdkrw=None):
     d = frame.replace([np.inf, -np.inf], np.nan).copy()
     expected = d.market.map({"KR": "KRW", "US": "USD"})
     currency = d.currency.eq(expected)
@@ -39,7 +40,8 @@ def features(frame, asof):
     d["fy"] = pd.to_numeric(d.fy, errors="coerce").astype("Int64")
     d.loc[d.reason.eq("ok") & ~d.fy.between(pd.Timestamp(asof).year-1,pd.Timestamp(asof).year+1).fillna(False), "reason"] = "old_fy"
     d["asof"] = pd.Timestamp(asof).date().isoformat()
-    return d[["code","asof","fy","quote_ok","fy_ok","ev_ok","reason","multiple",*FACTORS]]
+    gate=assess_quality(d,usdkrw)
+    return pd.concat([d[["code","asof","fy","quote_ok","fy_ok","ev_ok","reason","multiple",*FACTORS]],gate],axis=1)
 
 
 def evaluate(data, weights, target):
@@ -70,3 +72,4 @@ def rank(data, weights, target, min_quality, min_discount):
                                       ascending=[False,False,False,True]).reset_index(drop=True)
     result.index += 1
     return result
+

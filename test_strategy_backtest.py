@@ -41,3 +41,16 @@ class Backtests(unittest.TestCase):
         self.assertEqual(len(table),12)
         self.assertEqual(len(curves),12)
         self.assertEqual(benchmark.iloc[0],1)
+
+    def test_page_run_on_click(self):
+        from unittest.mock import patch
+        from streamlit.testing.v1 import AppTest
+        with patch("refresh.market_frame",side_effect=ValueError),patch("refresh.daily_frames",side_effect=ValueError),patch("accounts.provider_ready",return_value=False),patch("refresh.job_status",return_value={}),patch("markets.quote",side_effect=ValueError),patch("markets.enterprise",side_effect=ValueError),patch("markets.supplement",side_effect=ValueError),patch("strategy_backtest.price_history",return_value=self.prices().set_axis(pd.bdate_range(end=pd.Timestamp.today().normalize(),periods=3800))) as load:
+            app=AppTest.from_file("app.py",default_timeout=30).run()
+            app.radio[0].set_value(2).run()
+            load.assert_not_called()
+            self.assertFalse(app.exception)
+            app.button(key="run_bt").click().run()
+            load.assert_called_once()
+            self.assertFalse(app.exception)
+            self.assertEqual(len(app.dataframe[0].value),12)

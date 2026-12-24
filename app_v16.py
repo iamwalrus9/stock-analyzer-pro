@@ -16,6 +16,7 @@ from company_search import search_label
 from search_history import history_panel, mark_visit
 from strategy_backtest import render_backtest
 from display_units import financial_display, money_scale, table_unit
+from eligibility import gate_frame
 from accounts import account_panel, cloud_favorites, save_weights
 
 ROOT = Path(__file__).resolve().parent / "financial_data"
@@ -115,11 +116,15 @@ def main():
     if mode:
         render(t, labels, weights, multiple, universe)
         return
+    selected_data=gate_frame(universe[universe.code == code])
+    gate=selected_data.gate.iloc[0] if not selected_data.empty else "missing"
     if not sum(weights[k] for k in FACTORS):
         st.warning(t("품질 가중치를 설정하세요","Set a quality weight","Chọn trọng số chất lượng"))
         reviewed = pd.DataFrame()
+    elif gate in ("finance","halted","instrument"):
+        reviewed = pd.DataFrame()
     else:
-        reviewed = evaluate(universe[universe.code == code], weights, multiple)
+        reviewed = evaluate(selected_data, weights, multiple)
     row = None if reviewed.empty else reviewed.iloc[0]
     def fmt(field, suffix=""):
         return "—" if row is None or pd.isna(row[field]) else f"{row[field]:.2f}{suffix}"
@@ -136,6 +141,19 @@ def main():
         st.caption(f"FY {int(row.fy)} · EV / {t('영업이익','operating income','LN hoạt động')} "
                    + fmt("multiple","×") + " · " + t("랭킹과 동일 기준", "Same basis as ranking",
                                                    "Cùng cơ sở với bảng xếp hạng"))
+    gate_labels={
+        "pass":t("재무 기준 통과","Financial screen passed","Đạt tiêu chí tài chính"),
+        "missing":t("재무 검증 자료 부족","Financial verification incomplete","Thiếu dữ liệu xác minh"),
+        "finance":t("금융주 별도 평가 대상","Separate financial-sector assessment","Đánh giá riêng ngành tài chính"),
+        "market_cap":t("시가총액 미달","Market cap below minimum","Vốn hóa dưới ngưỡng"),
+        "roe":t("ROE 미달","ROE below minimum","ROE dưới ngưỡng"),
+        "debt":t("부채비율 기준 미달","Debt/equity above limit","Nợ/vốn vượt giới hạn"),
+        "operating_loss":t("영업이익 적자 또는 0","Nonpositive operating income","Lợi nhuận hoạt động không dương"),
+        "instrument":t("비대상 증권","Excluded instrument","Công cụ bị loại"),
+        "halted":t("거래정지","Halted","Tạm ngừng"),
+        "earnings":t("수익성 요건 미달","Earnings requirements not met","Không đạt yêu cầu lợi nhuận"),
+    }
+    st.caption(gate_labels.get(gate,gate_labels["missing"]))
     scores = {k: np.nan if row is None else row[k] for k in DEFAULT_WEIGHTS}
     dashboard(code, scores, markets.yahoo_symbol(code, directory[code][1]), t,
               labels, weights, multiple)
@@ -227,8 +245,12 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
     st.caption(f"{source_fy} · " + t("아래 시나리오와 실시간 참고값은 공통 점수에 반영되지 않습니다.",
                   "Separate scenario and live reference values do not change the shared score.",
                   "Kịch bản và dữ liệu tham khảo không làm thay đổi điểm chung."))
+    maximum=max(float(ev.abs().max()) if ev.notna().any() else 0,abs(market))*divisor
+    chart_scale,chart_unit=money_scale(maximum,kr,t)
+    ev_chart=ev*divisor/chart_scale
+    market_chart=market*divisor/chart_scale
     if np.isfinite(latest):
-        st.write(t("시나리오 추정 EV","Scenario EV","EV kịch bản") + f" · {latest:,.1f} {unit}")
+        st.write(t("시나리오 추정 EV","Scenario EV","EV kịch bản") + f" · {latest*divisor/chart_scale:,.2f} {chart_unit}")
         if market:
             st.metric(t("시나리오 할인율","Scenario discount","Chiết khấu kịch bản"),
                       f"{1-market/latest:.1%}")
@@ -239,21 +261,21 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
         st.caption(t("연간 영업이익 × 가정 배수 · 시장 가격 아님",
                      "Annual operating profit × assumed multiple · modeled values",
                      "Lợi nhuận hoạt động năm × hệ số giả định · giá trị mô phỏng")
-                   + f" · {unit}")
+                   + f" · {chart_unit}")
         fig = go.Figure()
         for scale, color in [(0.8,"#829fae"), (1.2,"#829fae"), (1,"#0da78a")]:
             base = scale == 1
-            fig.add_scatter(x=data.year, y=ev*scale, name=f"{multiple*scale:g}×",
+            fig.add_scatter(x=data.year, y=ev_chart*scale, name=f"{multiple*scale:g}×",
                             mode="lines+markers" if base else "lines",
                             line=dict(color=color, width=3 if base else 1),
                             fill="tonexty" if scale == 1.2 else None,
                             fillcolor="rgba(16,180,154,.14)",
-                            hovertemplate="%{y:,.1f}")
+                            hovertemplate="%{y:,.2f}")
         fig.update_layout(height=320, margin=dict(l=0,r=10,t=0,b=0), hovermode="x unified",
                           legend=dict(orientation="h"), xaxis=dict(tickformat="d", dtick=2),
                           yaxis=dict(rangemode="tozero", automargin=True))
         if market:
-            fig.add_scatter(x=[year], y=[market], mode="markers", marker=dict(size=12, color="#e88a39"),
+            fig.add_scatter(x=[year], y=[market_chart], mode="markers", marker=dict(size=12, color="#e88a39"),
                             name=t("직접 입력","Manual","Thủ công") if manual else t("참고 EV","Reference EV","EV tham chiếu"))
         if ev.notna().any():
             st.plotly_chart(fig, width="stretch", config={"displayModeBar":False,"scrollZoom":False})

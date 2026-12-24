@@ -6,6 +6,7 @@ import streamlit as st
 from ranking import FACTORS, rank
 from universe import directory
 from display_units import table_unit
+from eligibility import gate_frame
 
 
 @st.cache_data(show_spinner=False)
@@ -42,7 +43,24 @@ def render(t, labels, weights, target, data):
         st.warning(t("품질 가중치를 하나 이상 설정하세요.","Set a positive quality weight.",
                      "Chọn ít nhất một trọng số chất lượng dương."))
         return
-    result = rank(data,weights,target,quality,discount)
+    data = gate_frame(data)
+    verified=data[data.gate.eq("pass")]
+    unknown=data[data.gate.eq("missing") & data.reason.eq("ok")]
+    finance=data[data.gate.eq("finance")]
+    result=rank(verified,weights,target,quality,discount)
+    st.caption(t("재무 기준: 시가총액 3,000억 원 이상 · ROE 5% 이상 · 부채비율 200% 이하 · 영업이익 흑자. 금융주 별도.",
+                 "Financial screen: KRW 300bn equivalent market cap, ROE ≥5%, debt/equity ≤200%, positive operating profit. Finance separate.",
+                 "Tiêu chí tài chính: vốn hóa tương đương 300 tỷ KRW, ROE ≥5%, nợ/vốn ≤200%, lợi nhuận hoạt động dương. Tách tài chính."))
+    st.caption(t("재무 통과","Financial pass","Đạt tài chính")+f" {len(verified):,} · "+
+               t("재무 미검증 (평가 가능)","Unverified (scorable)","Chưa xác minh (có điểm)")+f" {len(unknown):,} · "+
+               t("금융주 별도","Finance separate","Tài chính riêng")+f" {len(finance):,}")
+    if verified.empty and not unknown.empty:
+        st.warning(t("시가총액·ROE·업종 등 검증 자료가 없는 저장본입니다. 아래는 참고 순위이며 우량주 필수 조건 충족으로 분류하지 않습니다.",
+                     "Saved data lack cap, ROE or sector verification. The ranking below is reference only, not financially qualified.",
+                     "Dữ liệu lưu thiếu vốn hóa, ROE hoặc ngành. Xếp hạng dưới đây chỉ tham khảo, không xác nhận đủ tiêu chí."))
+        result=rank(unknown,weights,target,quality,discount)
+    elif not unknown.empty:
+        st.caption(t("재무 미검증 종목은 후보에서 제외됩니다.","Unverified securities are excluded from candidates.","Mã chưa xác minh bị loại khỏi danh sách."))
     st.markdown(f"**{len(result):,} / {len(data):,}** · {target}× " +
                 t("영업이익","operating income","lợi nhuận hoạt động"))
     keys = ["code","name","market","score","quality","discount","multiple","fy",*FACTORS,"valuation"]
@@ -50,6 +68,8 @@ def render(t, labels, weights, target, data):
               t("시장","Market","Thị trường"),t("종합","Score","Điểm"),
               t("품질","Quality","Chất lượng"),t("할인율 %","Discount %","Chiết khấu %"),
               t("EV/영업이익","EV/operating income","EV/LN hoạt động"),"FY",*labels]
+    raw_table = result[keys].copy()
+    raw_table.columns = titles
     table = result[keys].round(1)
     table["fy"] = table.fy.astype("Int64")
     table.columns = titles
@@ -64,7 +84,21 @@ def render(t, labels, weights, target, data):
                      key="ranked", selection_mode=["single-row", "single-cell"],
                      on_select=lambda: open_ranked(result.code.tolist()))
         st.download_button(t("순위 CSV","Ranking CSV","Tải xếp hạng CSV"),
-                           table.to_csv().encode("utf-8-sig"),"ranking.csv")
+                           raw_table.to_csv().encode("utf-8-sig"),"ranking.csv")
+    with st.expander(t("금융주 · 제외 · 데이터 누락","Finance · exclusions · missing data","Tài chính · loại trừ · dữ liệu thiếu")):
+        if not finance.empty:
+            st.write(t("금융주는 EV/영업이익 일반기업 순위에 포함하지 않습니다.",
+                       "Financial companies are not included in the general EV/operating-profit ranking.",
+                       "Doanh nghiệp tài chính không thuộc xếp hạng EV/lợi nhuận hoạt động chung."))
+            table_unit(t,t("억 원 · %","100M KRW · %","100 triệu KRW · %"))
+            st.dataframe(finance[["code","name","market","cap_krw","roe_pct"]].assign(cap_krw=lambda f:f.cap_krw/1e8).rename(columns={"cap_krw":t("시총 (억 원)","Cap (100M KRW)","Vốn hóa (100 triệu KRW)"),"roe_pct":"ROE %"}).round(1),hide_index=True,width="stretch")
+        reasons=data.groupby(["gate","reason"]).size().rename(t("종목 수","Count","Số mã")).reset_index()
+        st.dataframe(reasons,hide_index=True,width="stretch")
+        st.download_button(t("전체 검증 결과 CSV","Full screening audit CSV","CSV kiểm tra toàn bộ"),
+                           data.to_csv(index=False).encode("utf-8-sig"),"screening_audit.csv")
+        st.caption(t("거래정지·관리종목·우선주 공식 지정 정보는 아직 완전히 연동되지 않았습니다. 알려진 정지와 비대상 명칭은 제외합니다.",
+                     "Official halt, management designation and preferred-share coverage is incomplete. Known halts and instrument-name matches are excluded.",
+                     "Chưa đầy đủ dữ liệu chính thức về đình chỉ, cảnh báo và cổ phiếu ưu đãi. Loại các trường hợp đã biết và tên phù hợp."))
     with st.expander(t("연동 현황 · 계산 기준","Coverage & methodology","Độ phủ và phương pháp")):
         for field,label in zip(["quote_ok","fy_ok","ev_ok"],[t("시세","Price","Giá"),
                          t("연간 매출·영업이익·순이익","Annual sales, operating and net income",

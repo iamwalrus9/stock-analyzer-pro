@@ -5,7 +5,7 @@ import codes from '../codes.js';
 
 const path = 'markets/daily-v2.json.gz';
 
-const fields = 'name close currency enterprise_value_current oper_income_fy total_revenue_fy net_income_fy total_equity_fq total_liabilities_fq return_on_equity_fq total_revenue_yoy_growth_fy net_income_yoy_growth_fy type time fiscal_period_fy'.split(' ');
+const fields = 'name close currency enterprise_value_current oper_income_fy total_revenue_fy net_income_fy total_equity_fq total_liabilities_fq return_on_equity_fq total_revenue_yoy_growth_fy net_income_yoy_growth_fy type time fiscal_period_fy market_cap_basic sector'.split(' ');
 
 async function scan(market) {
   const kr = market === 'KR';
@@ -36,7 +36,8 @@ async function scan(market) {
   });
   if ([1,2,3].some(i=>rows.filter(r=>r[i]!=null).length < .75*rows.length))
     throw Error('Insufficient coverage');
-  return {rows,raw:codes[market].map(code=>found.get(code) || [code])};
+  const v3=rows.map(row=>{const original=found.get(row[0]);return [...row,...Array(Math.max(0,14-row.length)).fill(null),original?.[15]??null,original?.[16]??null]});
+  return {rows,v3,raw:codes[market].map(code=>found.get(code) || [code])};
 }
 
 const statusPath='markets/run-status.json';
@@ -82,7 +83,7 @@ export default async function handler(req,res) {
       const [kr,us]=await Promise.all([scan('KR'),scan('US')]);
       const stamp=now();
       const raw=gzipSync(JSON.stringify({stamp,fields,KR:kr.raw,US:us.raw}));
-      const zipped=gzipSync(JSON.stringify({stamp,KR:kr.rows,US:us.rows}));
+      const zipped=gzipSync(JSON.stringify({stamp,KR:kr.rows,US:us.rows,KRv3:kr.v3,USv3:us.v3}));
       const opts={...privateOptions,contentType:'application/gzip'};
       await put('markets/inputs.json.gz',raw,opts);
       await put(path,zipped,opts);
@@ -105,3 +106,4 @@ export default async function handler(req,res) {
     return res.status(503).end();
   }
 }
+

@@ -31,7 +31,8 @@ def fetch_market(market, region):
         raise ValueError("Incomplete market")
     joined["halted"] = False
     stamp = pd.Timestamp.now(tz="UTC")
-    data = features(joined, stamp)
+    from markets import usdkrw
+    data = features(joined, stamp, usdkrw() if market=="US" else None)
     data["asof"] = stamp.strftime("%Y-%m-%d %H:%M")
     return data
 
@@ -48,7 +49,9 @@ def current(snapshot):
                 raise ValueError("Listing mismatch")
             # Keep known suspensions out of the ranking until trading is observed again.
             stopped = latest.code.isin(base.loc[base.reason.eq("halted"), "code"])
-            latest.loc[stopped & ~latest.quote_ok, "reason"] = "halted"
+            latest.loc[stopped, "reason"] = "halted"
+            if "gate" in latest:
+                latest.loc[stopped,"gate"]="halted"
             merged = base[["code","name","symbol","market"]].merge(latest, on="code",validate="1:1")
             st.session_state[key] = merged
         except Exception:
@@ -57,7 +60,11 @@ def current(snapshot):
             try:
                 daily = daily_frames()[market]
                 if daily["asof"].iloc[0] > merged["asof"].iloc[0]:
-                    merged = daily
+                    merged = daily.copy()
+                    stopped = merged.code.isin(base.loc[base.reason.eq("halted"), "code"])
+                    merged.loc[stopped,"reason"]="halted"
+                    if "gate" in merged:
+                        merged.loc[stopped,"gate"]="halted"
                     st.session_state[key] = merged
             except (ValueError, KeyError, OSError, TypeError):
                 pass
@@ -112,3 +119,4 @@ def show_updates(universe,t):
                t("시도","Attempts","Lần thử")+f" {status.get('attempts',0)}/3")
     st.caption(t("무접속 데이터 최종 저장","Last background save","Lưu nền gần nhất")+
                f" · {kst(status.get('lastSuccess'))} KST")
+

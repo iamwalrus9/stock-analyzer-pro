@@ -103,3 +103,18 @@ def supplement(code, currency):
     if len(matches) != 1 or matches[0]["currency"] != currency:
         raise ValueError("Ambiguous instrument or currency")
     return dict(matches[0], checked=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+
+
+
+@st.cache_data(ttl=21600,max_entries=1,show_spinner=False)
+def usdkrw():
+    """USD/KRW quote for the Korean-won minimum cap; no invented fallback rate."""
+    try:
+        meta=fetch("https://query1.finance.yahoo.com/v8/finance/chart/KRW=X",interval="1d",range="5d")["chart"]["result"][0]["meta"]
+        rate=float(meta["regularMarketPrice"])
+        age=time.time()-float(meta["regularMarketTime"])
+        if meta["currency"]!="KRW" or not 100<rate<10000 or not -3600<=age<=7*86400:
+            return None
+        return rate
+    except (OSError,LookupError,ValueError,TypeError):
+        return None

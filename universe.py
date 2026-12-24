@@ -10,8 +10,8 @@ ROOT = Path(__file__).parent
 FIELDS = ("name close currency enterprise_value_current oper_income_fy total_revenue_fy net_income_fy "
           "total_equity_fq total_liabilities_fq return_on_equity_fq total_revenue_yoy_growth_fy "
           "net_income_yoy_growth_fy market_cap_basic total_debt_fq cash_n_equivalents_fq "
-          "type time update_mode fiscal_period_fy").split()
-KEYS = "code price currency ev operating revenue profit equity liabilities roe sales_growth profit_growth cap debt cash kind bar delay fy".split()
+          "type time update_mode fiscal_period_fy sector").split()
+KEYS = "code price currency ev operating revenue profit equity liabilities roe sales_growth profit_growth cap debt cash kind bar delay fy sector".split()
 
 
 def directory():
@@ -43,3 +43,4 @@ def download(region):
 def match(base, source):
     data = source[~source.code.duplicated(keep=False)]
     return base.merge(data, on="code", how="left", validate="1:1")
+
