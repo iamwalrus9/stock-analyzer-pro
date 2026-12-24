@@ -65,24 +65,34 @@ def render(t, labels, weights, target, data):
         st.caption(t("재무 미검증 종목은 후보에서 제외됩니다.","Unverified securities are excluded from candidates.","Mã chưa xác minh bị loại khỏi danh sách."))
     st.markdown(f"**{len(result):,} / {len(data):,}** · {target}× " +
                 t("영업이익","operating income","lợi nhuận hoạt động"))
-    keys = ["code","name","market","score","quality","discount","multiple","fy",*FACTORS,"valuation"]
+    # Show the actual mandatory financial inputs, not just the derived score.
+    # CSV columns retain the unscaled currency value; the UI uses trillions of KRW.
+    for field in ("cap_krw","roe_pct","debt_pct"):
+        if field not in result:
+            result[field]=float("nan")
+    keys = ["code","name","market","score","quality","discount","cap_krw","roe_pct","debt_pct","multiple","fy",*FACTORS,"valuation"]
     titles = [t("코드","Code","Mã"),t("기업","Company","Doanh nghiệp"),
               t("시장","Market","Thị trường"),t("종합","Score","Điểm"),
               t("품질","Quality","Chất lượng"),t("할인율 %","Discount %","Chiết khấu %"),
+              t("시총 (원 환산)","Cap (KRW equivalent)","Vốn hóa (quy đổi KRW)"),"ROE %",t("부채비율 %","Debt/equity %","Nợ/vốn %"),
               t("EV/영업이익","EV/operating income","EV/LN hoạt động"),"FY",*labels]
     raw_table = result[keys].copy()
     raw_table.columns = titles
-    table = result[keys].round(1)
+    show_factors=st.checkbox(t("세부 평가 점수 표시","Show factor scores","Hiện điểm thành phần"),key="show_rank_factors")
+    table = result[keys if show_factors else keys[:-len(FACTORS)-1]].round(1)
+    table["cap_krw"]=(result.cap_krw/1e12).round(2)
     table["fy"] = table.fy.astype("Int64")
-    table.columns = titles
+    shown_titles=dict(zip(keys,titles)); shown_titles["cap_krw"]=t("시총 (조 원)","Cap (T KRW)","Vốn hóa (nghìn tỷ KRW)")
+    table=table.rename(columns=shown_titles)
     table.index.name = "#"
     if table.empty:
         st.info(t("조건을 충족한 종목이 없습니다.","No matches.","Không có kết quả phù hợp."))
     else:
         st.caption(t("종목을 클릭하면 상세 분석으로 이동합니다.",
                      "Select a stock to open its analysis.", "Chọn một mã để xem phân tích."))
-        table_unit(t, t("점수 · % · 배","Points · % · multiple","Điểm · % · hệ số"))
+        table_unit(t, t("점수 · % · 조 원 · 배","Points · % · T KRW · multiple","Điểm · % · nghìn tỷ KRW · hệ số"))
         st.dataframe(table, width="stretch", height=min(490, 40+35*len(table)),
+                     column_config={shown_titles["cap_krw"]:st.column_config.NumberColumn(format="%.2f")},
                      key="ranked", selection_mode=["single-row", "single-cell"],
                      on_select=lambda: open_ranked(result.code.tolist()))
         st.download_button(t("순위 CSV","Ranking CSV","Tải xếp hạng CSV"),
@@ -93,8 +103,8 @@ def render(t, labels, weights, target, data):
             st.write(t("금융주는 EV/영업이익 일반기업 순위에 포함하지 않습니다.",
                        "Financial companies are not included in the general EV/operating-profit ranking.",
                        "Doanh nghiệp tài chính không thuộc xếp hạng EV/lợi nhuận hoạt động chung."))
-            table_unit(t,t("억 원 · %","100M KRW · %","100 triệu KRW · %"))
-            st.dataframe(finance[["code","name","market","cap_krw","roe_pct"]].assign(cap_krw=lambda f:f.cap_krw/1e8).rename(columns={"cap_krw":t("시총 (억 원)","Cap (100M KRW)","Vốn hóa (100 triệu KRW)"),"roe_pct":"ROE %"}).round(1),hide_index=True,width="stretch")
+            table_unit(t,t("조 원 · %","T KRW · %","Nghìn tỷ KRW · %"))
+            st.dataframe(finance[["code","name","market","cap_krw","roe_pct"]].assign(cap_krw=lambda f:f.cap_krw/1e12).rename(columns={"cap_krw":t("시총 (조 원)","Cap (T KRW)","Vốn hóa (nghìn tỷ KRW)"),"roe_pct":"ROE %"}).round(2),hide_index=True,width="stretch")
         reasons=data.groupby(["gate","reason"]).size().rename(t("종목 수","Count","Số mã")).reset_index()
         st.dataframe(reasons,hide_index=True,width="stretch")
         st.download_button(t("전체 검증 결과 CSV","Full screening audit CSV","CSV kiểm tra toàn bộ"),
