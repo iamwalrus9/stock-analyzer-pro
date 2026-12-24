@@ -236,3 +236,13 @@ unverified; past lower-cap rejects are not upgraded without fresh raw inputs.
 No hard liquidity filter is claimed: verified 20-session turnover is not yet
 in the feed. Do not interpret cap alone as safety or old backtests as validation
 of the expanded universe.
+
+### v17.6 — Two concise return cards
+
+Show only the user-requested 12- and 24-month mean closed-trade returns on the
+home page. Retain all stored horizons, including 36 months, and market-relative
+and downside-risk results in detailed public research. Replace technical
+headline prose with a short average-return heading, backtest sample/fee/date,
+and a compact disclosure of the former cap threshold, sample bias, exclusions,
+and distinction from realized or valuation-line performance. No new performance
+calculation or change to the ranking gate.
