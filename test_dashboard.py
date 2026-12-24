@@ -33,7 +33,7 @@ class Dashboard(unittest.TestCase):
             app.selectbox[1].select(language).run()
             app.selectbox[0].select(code).run()
             self.assertFalse(app.exception)
-            self.assertIn(code, app.markdown[1].value)
+            self.assertTrue(any(code in m.value and 'class="hero"' in m.value for m in app.markdown))
             self.assertEqual(len(app.get("plotly_chart")), 1)
             proto = app.get("plotly_chart")[0].proto
             self.assertTrue(json.loads(proto.config)["staticPlot"])
@@ -43,10 +43,10 @@ class Dashboard(unittest.TestCase):
             self.assertTrue(layout["xaxis"]["fixedrange"])
             self.assertTrue(layout["yaxis"]["fixedrange"])
         app.number_input[0].set_value(500).run()
-        self.assertEqual(len(app.metric), 1)
-        before = app.metric[0].value
+        self.assertEqual(len(app.metric), 4)
+        before = app.metric[-1].value
         app.slider[0].set_value(15).run()
-        self.assertNotEqual(before, app.metric[0].value)
+        self.assertNotEqual(before, app.metric[-1].value)
         for slider in app.slider[1:]:
             slider.set_value(0)
         app.run()
@@ -60,13 +60,28 @@ class Dashboard(unittest.TestCase):
     @patch("refresh.daily_frames",side_effect=ValueError)
     @patch("accounts.provider_ready", return_value=False)
     @patch("refresh.job_status", return_value={"state":"pending"})
-    @patch("markets.quote", return_value=(100, "2026-12-22", "Yahoo"))
-    @patch("markets.enterprise", return_value=(5e12, "2026-12-22"))
+    @patch("markets.value_price_history", return_value=pd.Series(
+        [80., 90., 100.], index=pd.DatetimeIndex([pd.Timestamp.today().normalize()-pd.DateOffset(years=10),
+        pd.Timestamp.today().normalize()-pd.DateOffset(years=5),pd.Timestamp.today().normalize()-pd.Timedelta(days=1)])))
+    @patch("markets.quote", return_value=(100, pd.Timestamp.now(tz="UTC").isoformat(), "Yahoo"))
+    @patch("markets.enterprise", return_value=(5e12, "2026-12-22",
+        {"ev":5e12,"cap":4e12,"price":100,"traded":pd.Timestamp.now(tz="UTC").isoformat()}))
     def test_auto_ev(self, *_):
         app = AppTest.from_file("app.py", default_timeout=30).run()
         self.assertFalse(app.exception)
-        self.assertEqual(app.metric[1].value, "5.00")
-        self.assertIn("조 원", app.metric[1].label)
+        self.assertEqual(app.metric[0].label,"최근 주가")
+        self.assertEqual(app.metric[1].label,"MyStockQuant Line")
+        self.assertTrue(any(m.value=="5.00" and "조 원" in m.label for m in app.metric))
+        self.assertEqual(len(app.get("plotly_chart")),2)
+        first=app.get("plotly_chart")[0].proto
+        spec=json.loads(first.spec)
+        self.assertTrue(json.loads(first.config)["staticPlot"])
+        self.assertEqual(spec["data"][1]["name"],"MyStockQuant Line")
+        self.assertEqual(spec["layout"]["xaxis"]["dtick"],"M24")
+        self.assertEqual((pd.Timestamp(spec["layout"]["xaxis"]["range"][1])-pd.Timestamp(spec["layout"]["xaxis"]["range"][0])).days//365,10)
+        fair_before=app.metric[1].value
+        app.slider[0].set_value(15).run()
+        self.assertNotEqual(fair_before,app.metric[1].value)
         before = app.metric[-1].value
         app.number_input[0].set_value(200000).run()
         self.assertNotEqual(before, app.metric[-1].value)
