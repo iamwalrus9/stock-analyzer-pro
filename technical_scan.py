@@ -152,44 +152,64 @@ def batch_research(candidates,track,fee,fetch=download_research,progress=None,no
     start=stamp-pd.DateOffset(years=10)
     recent=start+pd.DateOffset(years=6)
     items=[(r.code,yahoo_symbol(r.code,r.symbol),r.market,r.name) for r in candidates.itertuples()]
-    methods=SHORT_METHODS if track=="short" else STRATEGIES
-    records=[]; failures={}
+    tracks=tuple(TRACKS) if track=="all" else (track,)
+    records={}; failures={}
+    def failed_for(code,reason):
+        for key in ((tr,code) for tr in tracks):
+            if key not in records: failures[key]=reason
     def examine(group,loader):
         try:
             batch=loader(tuple(s for _,s,_,_ in group))
             if len(group)>1 and not isinstance(batch.columns,pd.MultiIndex):
                 raise ValueError("no_price")
         except Exception:
-            for code,_,_,_ in group: failures[code]="download"
+            for code,_,_,_ in group: failed_for(code,"download")
             return
         for code,symbol,market,name in group:
             try:
                 frame=extract(batch,symbol,market,now)
-                if len(frame.loc[frame.index>=start])<2300 or (track!="short" and len(frame.loc[frame.index<start])<560):
+                if len(frame.loc[frame.index>=start])<2300:
                     raise ValueError("history")
-                sig=short_signals(frame) if track=="short" else signals(frame)
-                local=[]
-                for period,cut in (("full",start),("recent",recent)):
-                    summary,_,_=summarize(frame,sig,fee,cut,TRACKS[track],methods)
-                    summary=summary.assign(code=code,name=name,market=market,period=period,
-                                           current_signal=summary.strategy.map(sig.iloc[-1]).astype(bool),
-                                           end=frame.index[-1].date().isoformat())
-                    local.append(summary)
-                records.extend(local); failures.pop(code,None)
             except ValueError as e:
-                failures[code]=str(e) if str(e) in ("history","stale","no_price") else "calculation"
+                failed_for(code,str(e) if str(e) in ("history","stale","no_price") else "calculation")
+                continue
             except Exception:
-                failures[code]="calculation"
+                failed_for(code,"calculation"); continue
+            signal_cache={}
+            for tr in tracks:
+                key=(tr,code)
+                if key in records: continue
+                try:
+                    if tr!="short" and len(frame.loc[frame.index<start])<560:
+                        raise ValueError("history")
+                    family="short" if tr=="short" else "abc"
+                    if family not in signal_cache:
+                        signal_cache[family]=short_signals(frame) if family=="short" else signals(frame)
+                    sig=signal_cache[family]
+                    methods=SHORT_METHODS if tr=="short" else STRATEGIES
+                    local=[]
+                    for period,cut in (("full",start),("recent",recent)):
+                        summary,_,_=summarize(frame,sig,fee,cut,TRACKS[tr],methods)
+                        local.append(summary.assign(track=tr,code=code,name=name,market=market,period=period,
+                            current_signal=summary.strategy.map(sig.iloc[-1]).astype(bool),
+                            end=frame.index[-1].date().isoformat()))
+                    records[key]=pd.concat(local,ignore_index=True); failures.pop(key,None)
+                except ValueError as e:
+                    failures[key]=str(e) if str(e) in ("history","stale","no_price") else "calculation"
+                except Exception:
+                    failures[key]="calculation"
     for start_idx in range(0,len(items),20):
         examine(items[start_idx:start_idx+20],fetch)
         if progress: progress(min(1,(start_idx+20)/max(1,len(items))),"scan")
-    retry=[item for item in items if failures.get(item[0]) in ("download","no_price","calculation")]
+    retry=[item for item in items if any(failures.get((tr,item[0])) in ("download","no_price","calculation") for tr in tracks)]
     fresh=download_research.__wrapped__ if fetch is download_research else fetch
     for i in range(0,len(retry),5):
         examine(retry[i:i+5],fresh)
         if progress:progress(min(1,(i+5)/max(1,len(retry))),"retry")
-    results=pd.concat(records,ignore_index=True) if records else pd.DataFrame()
-    failed=pd.DataFrame([{"code":c,"name":n,"market":m,"reason":failures[c]} for c,_,m,n in items if c in failures],columns=["code","name","market","reason"])
+    results=pd.concat(list(records.values()),ignore_index=True) if records else pd.DataFrame()
+    failed=pd.DataFrame([{"track":tr,"code":c,"name":n,"market":m,"reason":failures[(tr,c)]}
+                         for tr in tracks for c,_,m,n in items if (tr,c) in failures],
+                        columns=["track","code","name","market","reason"])
     return results,failed,len(retry)
 
 
@@ -218,23 +238,25 @@ def render_track_research(t,ranked,window_id):
         count=st.selectbox(t("검증 종목 수 (랭킹 상위)","Top ranked candidates","Số ứng viên đứng đầu"),limits,key="research_count")
         fee=st.number_input(t("편도 비용 (bp)","Per-side cost (bp)","Chi phí một chiều (bp)"),0,300,15,key="research_fee")
         candidates=ranked.head(count)
-        signature=(tuple(candidates.code),window_id,track,fee)
+        signature=(tuple(candidates.code),window_id,fee)
         st.caption(t("현재 후보를 과거 가격에 적용한 탐색적 연구로 당시 재무정보·상장폐지 종목은 반영하지 않습니다. 전체 시장 투자 성과나 실제 포트폴리오 수익률이 아닙니다.",
                      "Exploratory price study of today's candidates. No point-in-time financials or delisted stocks; not a market-wide or actual portfolio return.",
                      "Nghiên cứu giá của ứng viên hiện tại. Không có dữ liệu tài chính đúng thời điểm hay mã hủy niêm yết; không phải lợi nhuận danh mục thực."))
-        if st.button(t("일괄 검증 실행","Run batch research","Chạy kiểm định hàng loạt"),key="run_batch_research",type="primary"):
+        if st.button(t("3트랙 한 번에 검증","Run all three tracks","Kiểm định cả ba nhóm"),key="run_batch_research",type="primary"):
             bar=st.progress(0)
             def advance(frac,phase):
                 bar.progress(frac,text=t("실패 종목 재시도","Retrying failures","Thử lại lỗi") if phase=="retry" else t("가격 조회 및 검증","Fetching and evaluating","Tải và kiểm định"))
-            data,errors,retries=batch_research(candidates,track,fee,progress=advance)
-            bar.empty(); st.session_state["_batch_research"]=(signature,data,errors,retries)
-        saved=st.session_state.get("_batch_research")
-        if not saved or saved[0][2]!=track:return
-        previous,data,errors,retries=saved
+            data,errors,retries=batch_research(candidates,"all",fee,progress=advance)
+            bar.empty(); st.session_state["_batch_research_all"]=(signature,data,errors,retries)
+        saved=st.session_state.get("_batch_research_all")
+        if not saved:return
+        previous,all_data,all_errors,retries=saved
+        data=all_data[all_data.track.eq(track)] if not all_data.empty else all_data
+        errors=all_errors[all_errors.track.eq(track)]
         if previous!=signature:
             st.warning(t("이전 후보/비용/기준일의 결과입니다. 새 조건으로 다시 실행할 수 있습니다.","Previous candidates/cost/snapshot. Run again for the new settings.","Kết quả ứng viên/chi phí/ngày cũ. Chạy lại với cài đặt mới."))
         total=len(previous[0]); ok=0 if data.empty else int(data.code.nunique())
-        st.caption(t("검증 완료","Evaluated","Đã kiểm định")+f" {ok}/{total} · "+t("실패·이력 부족","Failed/short history","Lỗi/thiếu lịch sử")+f" {len(errors)} · "+t("재시도","Retried","Thử lại")+f" {retries} · {previous[3]} bp")
+        st.caption(t("검증 완료","Evaluated","Đã kiểm định")+f" {ok}/{total} · "+t("실패·이력 부족","Failed/short history","Lỗi/thiếu lịch sử")+f" {len(errors)} · "+t("재시도","Retried","Thử lại")+f" {retries} · {previous[2]} bp")
         if not errors.empty:
             st.caption(t("제외·실패 원인","Exclusions & failures","Loại trừ và lỗi"))
             st.dataframe(errors,hide_index=True,width="stretch",height=min(180,40+35*len(errors)))
@@ -269,5 +291,5 @@ def render_track_research(t,ranked,window_id):
         st.caption(t("20회 미만 완료 거래는 순위 미부여. 단기 일 환산 수익률, 중·장기 거래당 평균 수익률로 정렬. 수익률·승률은 거래 수 가중, CAGR은 종목 중앙값이며 MDD는 최악 종목 기준. 여러 종목의 거래는 중복될 수 있습니다.",
                      "No rank below 20 completed trades. Sort by daily equivalent (short) or mean return (mid/long). Trade-weighted returns/rates; median ticker CAGR; worst ticker drawdown. Trades may overlap across stocks.",
                      "Không xếp hạng dưới 20 giao dịch. Sắp theo % ngày (ngắn) hoặc lợi nhuận TB (trung/dài). Lợi nhuận/tỷ lệ theo số giao dịch; CAGR trung vị mã; MDD mã tệ nhất. Giao dịch có thể trùng."))
-        export=pd.concat([data.assign(status="ok"),errors.assign(status="failed")],ignore_index=True)
-        st.download_button(t("전체 성과·실패 CSV","All results & failures CSV","CSV tất cả kết quả và lỗi"),export.to_csv(index=False).encode("utf-8-sig"),f"{track}_research.csv")
+        export=pd.concat([all_data.assign(status="ok"),all_errors.assign(status="failed")],ignore_index=True)
+        st.download_button(t("전체 성과·실패 CSV","All results & failures CSV","CSV tất cả kết quả và lỗi"),export.to_csv(index=False).encode("utf-8-sig"),"three_track_research.csv")
