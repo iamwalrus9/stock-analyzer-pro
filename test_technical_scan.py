@@ -65,8 +65,8 @@ class TechScan(unittest.TestCase):
 from technical_scan import render_track_research
 d=pd.DataFrame([("A","A","US","Alpha")],columns=["code","symbol","market","name"])
 render_track_research(lambda k,e,v:k,d,(("US","2026-12-24"),))''',default_timeout=30)
-        with patch("technical_scan.batch_research",side_effect=lambda c,t,f,progress=None:batch_research(c,t,f,fetch=Mock(return_value=frame))):
-            app.run(); app.button(key="run_batch_research").click().run()
+        with patch("technical_scan.batch_research",side_effect=lambda c,t,f,progress=None,experiments=False:batch_research(c,t,f,fetch=Mock(return_value=frame),experiments=experiments)):
+            app.run(); app.checkbox(key="research_experiments").uncheck().run(); app.button(key="run_batch_research").click().run()
             self.assertFalse(app.exception)
             self.assertEqual(len(app.dataframe[0].value),6)
             app.radio(key="research_track").set_value("long").run()
