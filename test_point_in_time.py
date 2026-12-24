@@ -39,6 +39,13 @@ class PitTests(unittest.TestCase):
         self.assertEqual(r.loc["000002","gate"],"finance")
         self.assertEqual(r.loc["000003","reason"],"non_common_instrument")
         self.assertEqual(r.loc["000004","reason"],"managed")
+    def test_new_cap_boundary(self):
+        u=pd.DataFrame([self.u(code="005930",market_cap_krw=50_000_000_000),
+                        self.u(code="000001",market_cap_krw=49_999_999_999)])
+        f=pd.DataFrame([self.f(code=c) for c in u.code])
+        r=historical_gate(u,f).set_index("code")
+        self.assertEqual(r.loc["005930","gate"],"pass")
+        self.assertEqual(r.loc["000001","reason"],"market_cap_below_50bn")
     def test_zone_and_duplicate_validation(self):
         with self.assertRaises(ValueError):
             historical_gate(pd.DataFrame([self.u(known_at="2024-04-01 15:00")]),pd.DataFrame([self.f()]))
