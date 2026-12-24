@@ -74,7 +74,7 @@ def main():
     .msq-home-title p{font-size:clamp(15px,2vw,20px);opacity:.85;margin:0}
     .st-key-home_search{max-width:720px;margin:0 auto 12px}
     .st-key-home_search [data-baseweb="select"]{border-radius:26px;min-height:52px}
-    .msq-return-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    .msq-return-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .msq-return-card{border:1px solid #829fae44;border-radius:14px;padding:15px;text-align:center;min-width:0}
     .msq-return-card b,.msq-return-card small{display:block}
     .msq-return-card strong{display:block;font:750 clamp(23px,4vw,38px) system-ui;letter-spacing:-1px;line-height:1.4}
@@ -110,7 +110,7 @@ def main():
     languages=["한국어","English","Tiếng Việt"]
     with st.container(key="msq_topbar"):
         brand_col,lang_col=st.columns([3,1],vertical_alignment="center")
-        brand_col.markdown('<div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.5</span></div>',unsafe_allow_html=True)
+        brand_col.markdown('<div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.6</span></div>',unsafe_allow_html=True)
         lang=languages.index(lang_col.selectbox("Language",languages,key="language",label_visibility="collapsed"))
 
     def t(ko,en,vi):
