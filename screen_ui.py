@@ -8,6 +8,7 @@ from universe import directory
 from display_units import table_unit
 from eligibility import gate_frame
 from technical_scan import render_technical_scan, render_track_research
+from risk_lab import render_risk_lab
 
 
 @st.cache_data(show_spinner=False)
@@ -99,6 +100,7 @@ def render(t, labels, weights, target, data):
                            raw_table.to_csv().encode("utf-8-sig"),"ranking.csv")
     render_technical_scan(t,verified_ranked,tuple(data.groupby("market")["asof"].first().items()))
     render_track_research(t,verified_ranked,tuple(data.groupby("market")["asof"].first().items()))
+    render_risk_lab(t,verified_ranked,tuple(data.groupby("market")["asof"].first().items()))
     with st.expander(t("금융주 · 제외 · 데이터 누락","Finance · exclusions · missing data","Tài chính · loại trừ · dữ liệu thiếu")):
         if not finance.empty:
             st.write(t("금융주는 EV/영업이익 일반기업 순위에 포함하지 않습니다.",
