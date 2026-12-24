@@ -98,7 +98,6 @@ def kst(value):
     return pd.to_datetime(value,utc=True).tz_convert("Asia/Seoul").strftime("%Y-%m-%d %H:%M")
 
 
-@st.fragment(run_every=120)
 def show_updates(universe,t):
     labels = {"success":t("성공","Success","Thành công"),"pending":t("첫 예약 대기","Pending","Đang chờ"),
               "running":t("갱신 중","Running","Đang chạy"),"failed":t("실패","Failed","Thất bại")}
@@ -120,3 +119,21 @@ def show_updates(universe,t):
     st.caption(t("무접속 데이터 최종 저장","Last background save","Lưu nền gần nhất")+
                f" · {kst(status.get('lastSuccess'))} KST")
 
+
+
+def public_refresh_notice(universe,failures,t,now=None):
+    """Only warn about stale data relevant to analysis, not internal job status."""
+    if not failures:
+        return
+    now=pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now)
+    stale=False
+    for market in failures:
+        rows=universe.loc[universe.market.eq(market),"asof"]
+        dates=pd.to_datetime(rows,utc=True,errors="coerce",format="mixed")
+        if dates.empty or dates.isna().any() or (now-dates.min())>pd.Timedelta(seconds=2*INTERVAL):
+            stale=True
+            break
+    if stale:
+        st.warning(t("일부 데이터가 최신 상태가 아닙니다. 저장된 자료를 표시합니다.",
+                     "Some data are not current. Showing the last available records.",
+                     "Một số dữ liệu chưa cập nhật. Hiển thị dữ liệu gần nhất đã lưu."))
