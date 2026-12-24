@@ -73,6 +73,7 @@ class Backtests(unittest.TestCase):
             app.radio[0].set_value(2).run()
             load.assert_not_called()
             self.assertFalse(app.exception)
+            app.checkbox(key="bt_experiments").uncheck().run()
             app.button(key="run_bt").click().run()
             load.assert_called_once()
             self.assertFalse(app.exception)
