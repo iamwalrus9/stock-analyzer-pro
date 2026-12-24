@@ -24,7 +24,7 @@ class LandingPage(unittest.TestCase):
     def test_home_is_fast_and_navigation_distinct(self,*mocks):
         a=AppTest.from_file("app.py",default_timeout=30).run()
         self.assertFalse(a.exception)
-        self.assertEqual(a.radio(key="view").value,4)
+        self.assertEqual(a.segmented_control(key="view").value,4)
         self.assertIsNone(a.selectbox(key="company").value)
         self.assertEqual(len(a.table),2)
         captions=[x.value for x in a.caption]
@@ -38,13 +38,20 @@ class LandingPage(unittest.TestCase):
             self.assertFalse(a.exception)
             self.assertFalse(any("bound method" in x.value for x in a.caption))
         a.selectbox(key="company").select("035420").run()
-        self.assertEqual(a.radio(key="view").value,0)
+        self.assertEqual(a.segmented_control(key="view").value,0)
         self.assertTrue(a.session_state["_history_event"])
         event=a.session_state["_history_event"]
-        a.radio(key="view").set_value(4).run()
+        for page in (1,3):
+            a.segmented_control(key="view").set_value(page).run()
+            self.assertFalse(a.exception)
+            self.assertFalse(any(w.key=="company" for w in a.selectbox))
+        a.segmented_control(key="view").set_value(0).run()
+        self.assertEqual(a.selectbox(key="company").value,"035420")
+        self.assertFalse(a.exception)
+        a.segmented_control(key="view").set_value(4).run()
         self.assertEqual(a.session_state["_history_event"],event)
         a.button(key="home_research").click().run()
-        self.assertEqual(a.radio(key="view").value,2)
+        self.assertEqual(a.segmented_control(key="view").value,2)
         self.assertEqual(a.radio(key="backtest_view").value,"batch")
         self.assertFalse(a.exception)
         self.assertTrue(any("전체 전략 연구" in h.value for h in a.subheader))
