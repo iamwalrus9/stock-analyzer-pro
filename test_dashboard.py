@@ -1,4 +1,5 @@
 from unittest.mock import patch
+import json
 import unittest
 
 import numpy as np
@@ -34,6 +35,13 @@ class Dashboard(unittest.TestCase):
             self.assertFalse(app.exception)
             self.assertIn(code, app.markdown[1].value)
             self.assertEqual(len(app.get("plotly_chart")), 1)
+            proto = app.get("plotly_chart")[0].proto
+            self.assertTrue(json.loads(proto.config)["staticPlot"])
+            self.assertFalse(json.loads(proto.config)["scrollZoom"])
+            layout = json.loads(proto.spec)["layout"]
+            self.assertFalse(layout["dragmode"])
+            self.assertTrue(layout["xaxis"]["fixedrange"])
+            self.assertTrue(layout["yaxis"]["fixedrange"])
         app.number_input[0].set_value(500).run()
         self.assertEqual(len(app.metric), 1)
         before = app.metric[0].value
