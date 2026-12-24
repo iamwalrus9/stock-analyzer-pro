@@ -19,6 +19,10 @@ def performance_examples(path=None):
     metrics=["sleeves","trades","winrate","cagr","benchmark_cagr","same_stock_cagr","mdd","fee_bps"]
     if demo[metrics].isna().any().any():
         raise ValueError("Incomplete research metrics")
+    dates=pd.to_datetime(demo["asof"],errors="coerce")
+    if dates.isna().any():
+        raise ValueError("Invalid research date")
+    demo=demo.assign(asof=dates.dt.strftime("%Y-%m-%d"))
     return demo.sort_values(["market","days"]).reset_index(drop=True)
 
 
@@ -74,7 +78,12 @@ def home_content(t,weights,target):
                 st.caption(t("검증 자료 없음","No research available","Không có dữ liệu"))
                 continue
             first=d.iloc[0]
-            st.caption(f"{int(first.sleeves)} {t('종목','stocks','mã')} · {first.asof} · {int(first.fee_bps)} bp/{t('편도','side','chiều')}")
+            n=int(first["sleeves"])
+            day=first["asof"]
+            fee=f'{first["fee_bps"]/100:.2f}%'
+            st.caption(t(f"{n}종목 · 기준일 {day} · 편도 비용 {fee}",
+                         f"{n} stocks · {day} · Cost {fee}/side",
+                         f"{n} mã · {day} · Phí {fee}/chiều"))
             # Show both preset horizons, including the weaker results; no best-case cherry picking.
             cards=st.columns(2)
             for j,days in enumerate([504,756]):
