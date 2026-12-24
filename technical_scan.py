@@ -261,7 +261,7 @@ def render_saved_snapshot(t,track):
     except (OSError,ValueError,KeyError):
         return
     st.markdown("**"+t("저장된 10년 전략 검증","Saved 10-year research","Kiểm định 10 năm đã lưu")+"**")
-    st.caption(f"{first.asof} · "+t("현재 입력과 별개인 고정 후보·비용 검증","Fixed candidate/cost snapshot, independent of current inputs","Ảnh chụp ứng viên/chi phí cố định, độc lập với đầu vào hiện tại")
+    st.caption(f"{first['asof']} · "+t("현재 입력과 별개인 고정 후보·비용 검증","Fixed candidate/cost snapshot, independent of current inputs","Ảnh chụp ứng viên/chi phí cố định, độc lập với đầu vào hiện tại")
                +f" · {int(first.completed)}/{int(first.candidates)} · {int(first.fee_bps)} bp")
     st.caption(t("SPY·KODEX 200 동일 거래일 비교. 현재 후보군으로 과거를 보는 탐색적 연구이며 독립 검증·전체 시장·실제 포트폴리오 결과가 아닙니다.",
                  "Matched trade dates vs SPY/KODEX 200. Exploratory research on today's candidates; not independent validation, the full market, or portfolio returns.",
