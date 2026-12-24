@@ -55,10 +55,15 @@ class Screening(unittest.TestCase):
         app.checkbox(key="show_rank_factors").check().run()
         self.assertIn("수익성", app.dataframe[0].value.columns)
         for language in ["English","Tiếng Việt","한국어"]:
-            app.selectbox[1].select(language).run()
+            app.selectbox(key="language").select(language).run()
             self.assertFalse(app.exception)
-            app.selectbox[2].select("US").run()
+            app.selectbox(key="rank_country").select("US").run()
             self.assertTrue((app.dataframe[0].value.iloc[:,2] == "US").all())
-        app.radio[0].set_value(0).run()
+        self.assertFalse(any("기술적 신호 검색" in x.label for x in app.expander))
+        app.radio(key="view").set_value(3).run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("기술적 신호 검색" in x.label for x in app.expander))
+        app.slider(key="filter_quality").set_value(65).run()
+        app.radio(key="view").set_value(0).run()
         self.assertFalse(app.exception)
 
