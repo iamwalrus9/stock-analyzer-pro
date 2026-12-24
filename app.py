@@ -1,4 +1,4 @@
-"""MyStockQuant v16.7 — Streamlit entrypoint."""
+"""MyStockQuant v16.8 — Streamlit entrypoint."""
 from app_v16 import main
 
 main()
