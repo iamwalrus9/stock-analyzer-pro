@@ -25,8 +25,9 @@ def extract(batch,symbol,market,now=None):
         frame=batch
     if not {"Open","High","Low","Close"}.issubset(frame.columns):
         raise ValueError("no_price")
-    frame=frame[["Open","High","Low","Close"]].apply(pd.to_numeric,errors="coerce").dropna()
-    frame=frame[(frame>0).all(axis=1)]
+    ohlc=["Open","High","Low","Close"]
+    frame=frame[ohlc+(["Volume"] if "Volume" in frame else [])].apply(pd.to_numeric,errors="coerce").dropna(subset=ohlc)
+    frame=frame[(frame[ohlc]>0).all(axis=1)]
     frame.index=pd.to_datetime(frame.index).tz_localize(None).normalize()
     frame=frame[~frame.index.duplicated(keep="last")].sort_index()
     local_now=now if now is not None else pd.Timestamp.now(tz="Asia/Seoul" if market=="KR" else "America/New_York")
@@ -146,13 +147,23 @@ def download_research(symbols):
                        auto_adjust=True,group_by="ticker",threads=6,progress=False,timeout=15)
 
 
-def batch_research(candidates,track,fee,fetch=download_research,progress=None,now=None):
+def batch_research(candidates,track,fee,fetch=download_research,progress=None,now=None,experiments=False):
     from strategy_backtest import SHORT_METHODS,STRATEGIES,TRACKS,short_signals,summarize
     stamp=pd.Timestamp(now or pd.Timestamp.today()).normalize().tz_localize(None)
     start=stamp-pd.DateOffset(years=10)
     recent=start+pd.DateOffset(years=6)
     items=[(r.code,yahoo_symbol(r.code,r.symbol),r.market,r.name) for r in candidates.itertuples()]
     tracks=tuple(TRACKS) if track=="all" else (track,)
+    markets={}
+    if experiments:
+        from research_lab import MARKET_PROXIES,lab_signals
+        try:
+            selected={m:MARKET_PROXIES[m] for m in candidates.market.unique() if m in MARKET_PROXIES}
+            raw=fetch(tuple(selected.values()))
+            for m,symbol in selected.items():
+                try: markets[m]=extract(raw,symbol,m,now)
+                except Exception: pass
+        except Exception: pass
     records={}; failures={}
     def failed_for(code,reason):
         for key in ((tr,code) for tr in tracks):
@@ -184,12 +195,15 @@ def batch_research(candidates,track,fee,fetch=download_research,progress=None,no
                         raise ValueError("history")
                     family="short" if tr=="short" else "abc"
                     if family not in signal_cache:
-                        signal_cache[family]=short_signals(frame) if family=="short" else signals(frame)
-                    sig=signal_cache[family]
-                    methods=SHORT_METHODS if tr=="short" else STRATEGIES
+                        signal_cache[family]=lab_signals(frame,tr,markets.get(market)) if experiments else (
+                            short_signals(frame) if family=="short" else signals(frame),
+                            SHORT_METHODS if tr=="short" else STRATEGIES)
+                    sig,methods=signal_cache[family]
                     local=[]
-                    for period,cut in (("full",start),("recent",recent)):
-                        summary,_,_=summarize(frame,sig,fee,cut,TRACKS[tr],methods)
+                    periods=(("full",start,None),("recent",recent,None))
+                    if experiments: periods+=(("early",start,recent),)
+                    for period,cut,stop in periods:
+                        summary,_,_=summarize(frame,sig,fee,cut,TRACKS[tr],methods,end=stop,market_prices=markets.get(market))
                         local.append(summary.assign(track=tr,code=code,name=name,market=market,period=period,
                             current_signal=summary.strategy.map(sig.iloc[-1]).astype(bool),
                             end=frame.index[-1].date().isoformat()))
@@ -221,24 +235,75 @@ def aggregate_research(results):
     for (strategy,days),g in results.groupby(["strategy","days"],sort=False):
         n=int(g.trades.sum()); wins=int(g.wins.sum())
         weighted=lambda c: (g[c].fillna(0)*g.trades).sum()/n if n else np.nan
+        mcount=int(g.market_count.sum()) if "market_count" in g else 0
+        mexcess=(g.market_excess.fillna(0)*g.market_count).sum()/mcount if mcount else np.nan
+        mwins=int(g.market_wins.sum()) if "market_wins" in g else 0
         rows.append({"strategy":strategy,"days":days,"trades":n,"wins":wins,"winrate":100*wins/n if n else np.nan,
+                     "market_count":mcount,"market_excess":mexcess,"market_winrate":100*mwins/mcount if mcount else np.nan,
                      "avg":weighted("avg"),"daily":weighted("daily"),"companies":int(g.code.nunique()),
                      "active_companies":int(g.loc[g.trades.gt(0),"code"].nunique()),"median_cagr":g.cagr.median(),
                      "median_excess":g.excess_cagr.median(),"worst_mdd":g.mdd.min()})
     return pd.DataFrame(rows)
 
 
+def render_saved_snapshot(t,track):
+    """Small derived-result snapshot: show instantly without another price download."""
+    from pathlib import Path
+    from strategy_backtest import TRACKS,hold_label,method_label,rank_performance
+    from display_units import table_unit
+    p=Path(__file__).with_name("research_snapshot.csv")
+    if not p.is_file():return
+    try:
+        all_rows=pd.read_csv(p)
+        d=all_rows.loc[all_rows.track.eq(track)]
+        if d.empty:return
+        first=d.iloc[0]
+    except (OSError,ValueError,KeyError):
+        return
+    st.markdown("**"+t("저장된 10년 전략 검증","Saved 10-year research","Kiểm định 10 năm đã lưu")+"**")
+    st.caption(f"{first.asof} · "+t("현재 입력과 별개인 고정 후보·비용 검증","Fixed candidate/cost snapshot, independent of current inputs","Ảnh chụp ứng viên/chi phí cố định, độc lập với đầu vào hiện tại")
+               +f" · {int(first.completed)}/{int(first.candidates)} · {int(first.fee_bps)} bp")
+    st.caption(t("SPY·KODEX 200 동일 거래일 비교. 현재 후보군으로 과거를 보는 탐색적 연구이며 독립 검증·전체 시장·실제 포트폴리오 결과가 아닙니다.",
+                 "Matched trade dates vs SPY/KODEX 200. Exploratory research on today's candidates; not independent validation, the full market, or portfolio returns.",
+                 "So cùng ngày giao dịch với SPY/KODEX 200. Nghiên cứu thăm dò ứng viên hiện tại, không phải kiểm định độc lập hay lợi nhuận danh mục."))
+    period=st.radio(t("저장 검증 기간","Saved research period","Kỳ đã lưu"),["full","recent","early"],horizontal=True,
+                    format_func=lambda k:{"full":t("전체 10년","Full 10 years","10 năm"),"recent":t("최근 4년","Recent 4 years","4 năm gần đây"),"early":t("이전 6년","Earlier 6 years","6 năm trước")}[k],key="snapshot_period_"+track)
+    d=d[d.period.eq(period)]
+    metric="daily" if track=="short" else "avg"
+    metric=st.radio(t("저장 순위 기준","Rank saved results by","Xếp hạng kết quả đã lưu"),[metric,"market_excess"],horizontal=True,
+                    format_func=lambda k:{"daily":t("일 환산","Daily equivalent","Quy đổi ngày"),"avg":t("평균 수익률","Mean return","Lợi nhuận TB"),"market_excess":t("ETF 초과수익","ETF excess","Vượt ETF")}[k],key="snapshot_sort_"+track)
+    if track=="short":
+        h=st.select_slider(t("저장 보유기간","Saved holding sessions","Số phiên giữ đã lưu"),TRACKS[track],value=5,format_func=lambda h:hold_label(t,h),key="snapshot_hold")
+        d=rank_performance(d[d.days.eq(h)],sort_field=metric)
+    else:
+        d=pd.concat([rank_performance(g,sort_field=metric) for _,g in d.groupby("days",sort=True)],ignore_index=True)
+    fields={"rank":t("순위","Rank","Hạng"),"strategy":t("전략","Method","Phương pháp"),"days":t("보유","Holding","Giữ"),
+            "trades":t("완료 거래","Trades","Giao dịch"),"active_companies":t("거래 종목","Active stocks","Mã giao dịch"),
+            "winrate":t("승률 %","Win rate %","Thắng %"),"avg":t("평균 %","Mean %","TB %"),"market_excess":t("ETF 초과 %p","ETF excess pp","Vượt ETF đpt"),
+            "market_count":t("ETF 비교 거래","Matched trades","So khớp"),"market_winrate":t("ETF 초과 비율 %","ETF beat %","Vượt ETF %")}
+    if track=="short":fields["daily"]=t("일 환산 %","Daily %","Ngày %")
+    fields["worst_mdd"]=t("최악 종목 MDD %","Worst stock MDD %","MDD mã tệ nhất %")
+    if track!="short":fields["median_excess"]=t("보유 대비 CAGR 차이 중앙값 %p","Median CAGR vs hold pp","Chênh CAGR trung vị đpt")
+    d=d.assign(strategy=d.strategy.map(lambda m:method_label(t,m)),days=d.days.map(lambda h:hold_label(t,h)))
+    table_unit(t,t("회 · 종목 · % · %p","Trades · stocks · % · pp","Lần · mã · % · đpt"))
+    st.dataframe(d[list(fields)].rename(columns=fields).round(3 if track=="short" else 1),hide_index=True,width="stretch")
+    st.caption(t("순위 조건: 20회·5종목 이상, ETF 초과수익 기준은 비교 거래 80% 이상.","Rank: ≥20 trades and ≥5 active stocks; ETF excess requires ≥80% coverage.","Xếp hạng: ≥20 giao dịch và ≥5 mã; vượt ETF cần ≥80% so khớp."))
+    st.download_button(t("저장 검증 전체 CSV","Saved research CSV","CSV kiểm định đã lưu"),p.read_bytes(),"research_snapshot.csv",key="saved_research_csv")
+
+
 def render_track_research(t,ranked,window_id):
     from strategy_backtest import TRACKS,MIN_TRADES,track_label,hold_label,method_label,rank_performance
     with st.expander(t("3트랙 일괄 백테스트 · 성과 랭킹","Three-track batch backtest & rankings","Kiểm định hàng loạt · xếp hạng ba nhóm")):
-        if ranked.empty:
-            st.caption(t("검증된 재무 후보가 필요합니다.","Verified financial candidates required.","Cần ứng viên tài chính đã xác minh.")); return
         track=st.radio(t("검증 트랙","Research track","Nhóm kiểm định"),list(TRACKS),format_func=lambda k:track_label(t,k),horizontal=True,key="research_track")
+        if ranked.empty:
+            st.caption(t("새 검증에는 재무 후보가 필요합니다.","New research requires verified financial candidates.","Kiểm định mới cần ứng viên đã xác minh."))
+            render_saved_snapshot(t,track); return
         limits=sorted(set(min(len(ranked),x) for x in (20,50,100,len(ranked))))
         count=st.selectbox(t("검증 종목 수 (랭킹 상위)","Top ranked candidates","Số ứng viên đứng đầu"),limits,key="research_count")
         fee=st.number_input(t("편도 비용 (bp)","Per-side cost (bp)","Chi phí một chiều (bp)"),0,300,15,key="research_fee")
         candidates=ranked.head(count)
-        signature=(tuple(candidates.code),window_id,fee)
+        experiments=st.checkbox(t("개선 전략·시장 ETF 비교 포함","Include experimental rules and market ETFs","Gồm chiến lược thử nghiệm và ETF thị trường"),value=True,key="research_experiments")
+        signature=(tuple(candidates.code),window_id,fee,experiments)
         st.caption(t("현재 후보를 과거 가격에 적용한 탐색적 연구로 당시 재무정보·상장폐지 종목은 반영하지 않습니다. 전체 시장 투자 성과나 실제 포트폴리오 수익률이 아닙니다.",
                      "Exploratory price study of today's candidates. No point-in-time financials or delisted stocks; not a market-wide or actual portfolio return.",
                      "Nghiên cứu giá của ứng viên hiện tại. Không có dữ liệu tài chính đúng thời điểm hay mã hủy niêm yết; không phải lợi nhuận danh mục thực."))
@@ -246,10 +311,12 @@ def render_track_research(t,ranked,window_id):
             bar=st.progress(0)
             def advance(frac,phase):
                 bar.progress(frac,text=t("실패 종목 재시도","Retrying failures","Thử lại lỗi") if phase=="retry" else t("가격 조회 및 검증","Fetching and evaluating","Tải và kiểm định"))
-            data,errors,retries=batch_research(candidates,"all",fee,progress=advance)
-            bar.empty(); st.session_state["_batch_research_all"]=(signature,data,errors,retries)
-        saved=st.session_state.get("_batch_research_all")
-        if not saved:return
+            data,errors,retries=batch_research(candidates,"all",fee,progress=advance,experiments=experiments)
+            bar.empty(); st.session_state["_batch_research_lab"]=(signature,data,errors,retries)
+        saved=st.session_state.get("_batch_research_lab")
+        if not saved:
+            render_saved_snapshot(t,track)
+            return
         previous,all_data,all_errors,retries=saved
         data=all_data[all_data.track.eq(track)] if not all_data.empty else all_data
         errors=all_errors[all_errors.track.eq(track)]
@@ -262,34 +329,47 @@ def render_track_research(t,ranked,window_id):
             st.dataframe(errors,hide_index=True,width="stretch",height=min(180,40+35*len(errors)))
         if data.empty:
             st.info(t("충분한 가격 이력이 확보되지 않았습니다.","No sufficient price histories.","Không đủ lịch sử giá."));return
-        period=st.radio(t("검증 기간","Evaluation period","Giai đoạn"),["full","recent"],index=int(track=="short"),format_func=lambda k:t("전체 10년","Full 10 years","Toàn bộ 10 năm") if k=="full" else t("최근 4년","Recent 4 years","4 năm gần đây"),horizontal=True,key="research_period_"+track)
+        periods=["full","recent","early"] if "early" in set(data.period) else ["full","recent"]
+        period=st.radio(t("검증 기간","Evaluation period","Giai đoạn"),periods,index=int(track=="short"),format_func=lambda k:{"full":t("전체 10년","Full 10 years","Toàn bộ 10 năm"),"recent":t("최근 4년","Recent 4 years","4 năm gần đây"),"early":t("이전 6년","Earlier 6 years","6 năm trước")}[k],horizontal=True,key="research_period_"+track)
+        if previous[3]:
+            missing_proxy=set(data.market.unique())-set(data.loc[data.market_count.gt(0),"market"].unique())
+            if missing_proxy: st.caption(t("ETF 비교 가능 거래 없음: ","No matched ETF trades: ","Không có giao dịch so ETF: ")+", ".join(sorted(missing_proxy)))
+            st.caption(t("실험 전략은 기존 A/B/C와 별도입니다. RSI·볼린저: 시장 ETF의 이전 종가가 200일선 위, 거래량 필터는 직전 20일 중앙값의 1.2배 이상. 시장 ETF(SPY·KODEX 200) 동일 진입·청산일 수익률 대비 차이를 비교합니다. 과거 분할은 독립 표본 외 검증이 아닙니다.",
+                         "Experimental rules are separate from A/B/C. RSI/Bollinger: previous market ETF close above MA200; volume ≥1.2× prior 20-day median. Compare against SPY/KODEX 200 on matching entry/exit dates. Historical split is not an untouched holdout.",
+                         "Quy tắc thử nghiệm riêng A/B/C. RSI/Bollinger: ETF trên MA200 ngày trước, khối lượng ≥1.2× trung vị 20 ngày trước. So sánh SPY/KODEX 200 cùng ngày vào/ra. Chia kỳ lịch sử không phải kiểm định độc lập."))
         h=st.select_slider(t("보유기간","Holding period","Thời gian giữ"),options=TRACKS[track],format_func=lambda d:hold_label(t,d),key="research_hold_"+track)
         filtered=data[data.period.eq(period)&data.days.eq(h)]
         # Short comparison is by one chosen horizon. Medium and long show all
         # holding horizons side-by-side, with rank computed within each horizon.
+        sort_field="daily" if track=="short" else "avg"
+        if previous[3] and data.market_count.gt(0).any():
+            sort_field=st.radio(t("순위 기준","Rank by","Xếp hạng theo"),[sort_field,"market_excess"],
+                               format_func=lambda k:{"daily":t("일 환산 수익률","Daily return","Lợi nhuận ngày"),"avg":t("평균 수익률","Mean return","Lợi nhuận TB"),"market_excess":t("시장 대비 초과수익","Excess vs market","Vượt thị trường")}[k],horizontal=True,key="research_sort_"+track)
         if track=="short":
-            aggregate=rank_performance(aggregate_research(filtered))
+            aggregate=rank_performance(aggregate_research(filtered),sort_field=sort_field)
         else:
             whole=aggregate_research(data[data.period.eq(period)])
-            aggregate=pd.concat([rank_performance(g,sort_field="avg") for _,g in whole.groupby("days",sort=True)],ignore_index=True)
+            aggregate=pd.concat([rank_performance(g,sort_field=sort_field) for _,g in whole.groupby("days",sort=True)],ignore_index=True)
         aggregate["days"]=aggregate.days.map(lambda d:hold_label(t,d))
         aggregate["strategy"]=aggregate.strategy.map(lambda m:method_label(t,m))
         from display_units import table_unit
         table_unit(t,t("회 · 종목 수 · % · %p","Count · companies · % · pp","Số lần · số mã · % · đpt"))
         fields={"rank":t("순위","Rank","Hạng"),"strategy":t("지표/전략","Method","Phương pháp"),"days":t("보유기간","Holding","Thời gian giữ"),"trades":t("완료 거래","Trades","Giao dịch"),"active_companies":t("거래 종목","Active stocks","Mã giao dịch"),"winrate":t("승률 %","Win rate %","Tỷ lệ thắng %"),"avg":t("평균 %","Avg return %","Lợi nhuận TB %"),"daily":t("일 환산 %","Daily equiv. %","% quy đổi/ngày"),"median_cagr":t("종목 CAGR 중앙값 %","Median stock CAGR %","CAGR mã trung vị %"),"median_excess":t("보유 대비 CAGR 차이 중앙값 %p","Median CAGR vs hold pp","Chênh CAGR trung vị đpt"),"worst_mdd":t("최악 종목 MDD %","Worst stock MDD %","MDD mã tệ nhất %")}
         if track!="short":fields.pop("daily")
+        if previous[3]:
+            fields.update({"companies":t("검증 종목","Evaluated stocks","Mã kiểm định"),"market_count":t("ETF 비교 거래","ETF matched trades","Giao dịch so ETF"),"market_excess":t("ETF 초과 %p","ETF excess pp","Vượt ETF đpt"),"market_winrate":t("ETF 초과 비율 %","ETF beat rate %","Tỷ lệ vượt ETF %")})
         st.dataframe(aggregate[list(fields)].rename(columns=fields).round(3 if track=="short" else 1),hide_index=True,width="stretch")
         if track=="short":
             st.markdown("**"+t("현재 단기 신호 종목 순위","Current short-signal stock ranking","Xếp hạng mã có tín hiệu ngắn hạn")+"**")
             actionable=filtered[filtered.current_signal].copy()
             if actionable.empty:st.info(t("최근 완료 일봉의 신호가 없습니다.","No signals on the latest completed daily bars.","Không có tín hiệu trên nến ngày hoàn tất mới nhất."))
             else:
-                actionable=rank_performance(actionable)
+                actionable=rank_performance(actionable,sort_field=sort_field)
                 actionable["strategy"]=actionable.strategy.map(lambda m:method_label(t,m))
                 keys={"rank":fields["rank"],"code":t("코드","Code","Mã"),"name":t("기업","Company","Công ty"),"strategy":fields["strategy"],"trades":fields["trades"],"winrate":fields["winrate"],"avg":fields["avg"],"daily":fields["daily"],"mdd":"MDD %","end":t("신호일","Signal date","Ngày tín hiệu")}
                 st.dataframe(actionable[list(keys)].rename(columns=keys).round(3),hide_index=True,width="stretch")
-        st.caption(t("20회 미만 완료 거래는 순위 미부여. 단기 일 환산 수익률, 중·장기 거래당 평균 수익률로 정렬. 수익률·승률은 거래 수 가중, CAGR은 종목 중앙값이며 MDD는 최악 종목 기준. 여러 종목의 거래는 중복될 수 있습니다.",
-                     "No rank below 20 completed trades. Sort by daily equivalent (short) or mean return (mid/long). Trade-weighted returns/rates; median ticker CAGR; worst ticker drawdown. Trades may overlap across stocks.",
-                     "Không xếp hạng dưới 20 giao dịch. Sắp theo % ngày (ngắn) hoặc lợi nhuận TB (trung/dài). Lợi nhuận/tỷ lệ theo số giao dịch; CAGR trung vị mã; MDD mã tệ nhất. Giao dịch có thể trùng."))
+        st.caption(t("20회 미만 완료 거래 또는 5종목 미만 거래는 일괄 순위 미부여. ETF 초과수익 순위는 매칭 거래 80% 이상 필요. 선택한 순위 기준으로 정렬. 수익률·승률은 거래 수 가중, CAGR은 종목 중앙값이며 MDD는 최악 종목 기준. 여러 종목의 거래는 중복될 수 있습니다.",
+                     "No aggregate rank below 20 completed trades or 5 active stocks. ETF excess ranking requires ≥80% matched trades. Rank by selected metric. Trade-weighted returns/rates; median ticker CAGR; worst ticker drawdown. Trades may overlap across stocks.",
+                     "Không xếp hạng tổng hợp dưới 20 giao dịch hoặc 5 mã. Xếp hạng vượt ETF cần ≥80% giao dịch so khớp. Xếp theo tiêu chí đã chọn. Lợi nhuận/tỷ lệ theo số giao dịch; CAGR trung vị mã; MDD mã tệ nhất. Giao dịch có thể trùng."))
         export=pd.concat([all_data.assign(status="ok"),all_errors.assign(status="failed")],ignore_index=True)
         st.download_button(t("전체 성과·실패 CSV","All results & failures CSV","CSV tất cả kết quả và lỗi"),export.to_csv(index=False).encode("utf-8-sig"),"three_track_research.csv")
