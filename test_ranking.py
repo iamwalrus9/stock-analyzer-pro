@@ -45,7 +45,7 @@ class Screening(unittest.TestCase):
     def test_screen(self, *_):
         app = AppTest.from_file("app.py", default_timeout=30).run()
         app.slider(key="growth").set_value(45).run()
-        app.radio[0].set_value(1).run()
+        app.segmented_control(key="view").set_value(1).run()
         self.assertFalse(app.exception)
         self.assertEqual(app.slider(key="growth").value,45)
         self.assertIn("시총 (조 원)", app.dataframe[0].value.columns)
@@ -60,10 +60,10 @@ class Screening(unittest.TestCase):
             app.selectbox(key="rank_country").select("US").run()
             self.assertTrue((app.dataframe[0].value.iloc[:,2] == "US").all())
         self.assertFalse(any("기술적 신호 검색" in x.label for x in app.expander))
-        app.radio(key="view").set_value(3).run()
+        app.segmented_control(key="view").set_value(3).run()
         self.assertFalse(app.exception)
         self.assertTrue(any("기술적 신호 검색" in x.label for x in app.expander))
         app.slider(key="filter_quality").set_value(65).run()
-        app.radio(key="view").set_value(0).run()
+        app.segmented_control(key="view").set_value(0).run()
         self.assertFalse(app.exception)
 
