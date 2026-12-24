@@ -162,10 +162,6 @@ def render_value_line(t, name, data, multiple, anchor, current, traded, prices,
         st.caption(t("현재 가치선 산출에 필요한 시가총액·EV·최근 영업이익이 부족하거나 보통주 가치가 양수가 아닙니다.",
                      "Current value unavailable: missing market cap, EV, recent operating profit, or nonpositive equity value.",
                      "Không đủ vốn hóa, EV, lợi nhuận hoạt động gần đây, hoặc giá trị vốn không dương."))
-    with st.expander(t("가치선 계산 방식","Value line method","Cách tính đường giá trị")):
-        st.write(t("주당 추정 가치 = [연간 영업이익 × 목표 배수 − (현재 EV − 현재 시가총액)] ÷ (현재 시가총액 / 기준주가). 현재의 자본구조와 주식수 환산값을 고정합니다. 과거 실제 적정주가나 목표수익률을 보장하지 않습니다.",
-                   "Modeled price = [annual operating profit × target multiple − (current EV − current market cap)] / (current market cap / reference quote). Fixed current capital structure and equivalent equity units; not verified historical intrinsic prices or guaranteed returns.",
-                   "Giá mô hình = [lợi nhuận hoạt động năm × hệ số − (EV hiện tại − vốn hóa hiện tại)] / (vốn hóa hiện tại / giá tham chiếu). Cố định cơ cấu vốn hiện tại; không phải giá trị nội tại lịch sử hay lợi nhuận đảm bảo."))
-        st.caption(t("할인율은 1 − 주가 / 추정 주당 가치입니다. 시나리오 EV 할인율과 분모가 달라 수치가 다를 수 있습니다.",
-                     "Price gap = 1 − price / modeled price; differs from the EV discount because the denominator differs.",
-                     "Chênh lệch giá = 1 − thị giá / giá mô hình; khác chiết khấu EV do mẫu số khác."))
+    st.caption(t("추정 가치이며 확정 적정주가나 미래 수익을 보장하지 않습니다.",
+                 "Modeled value, not a guaranteed intrinsic price or future return.",
+                 "Giá trị mô hình, không đảm bảo giá trị nội tại hoặc lợi nhuận tương lai."))
