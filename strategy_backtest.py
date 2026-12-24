@@ -100,8 +100,10 @@ def backtest(prices, signal, holding, fee_bps):
         curve.append(cash if not units else units*c*(1-fee))
     return pd.DataFrame(trades,columns=["entry","exit","return"]),pd.Series(curve,index=prices.index,dtype=float),bool(units)
 
-def summarize(prices, sig, fee_bps, start, horizons=HORIZONS, methods=STRATEGIES):
+def summarize(prices, sig, fee_bps, start, horizons=HORIZONS, methods=STRATEGIES, end=None, market_prices=None):
     evaluation=prices.loc[prices.index>=pd.Timestamp(start)]
+    if end is not None:
+        evaluation=evaluation.loc[evaluation.index<pd.Timestamp(end)]
     if len(evaluation)<2:
         raise ValueError("Not enough observations")
     result=[]; curves={}
@@ -113,6 +115,16 @@ def summarize(prices, sig, fee_bps, start, horizons=HORIZONS, methods=STRATEGIES
             trades,curve,opened=backtest(evaluation,sig[mode],hold,fee_bps)
             r=trades["return"]; n=len(r); wins=int(r.gt(0).sum())
             cagr=100*(curve.iloc[-1]**(1/years)-1)
+            market_count=0; market_excess=np.nan; market_wins=0
+            if market_prices is not None and n:
+                op=market_prices.Open
+                entry=op.reindex(pd.DatetimeIndex(trades.entry)).to_numpy(dtype=float)
+                exit=op.reindex(pd.DatetimeIndex(trades.exit)).to_numpy(dtype=float)
+                valid=np.isfinite(entry)&np.isfinite(exit)&(entry>0)&(exit>0)
+                if valid.any():
+                    market_count=int(valid.sum())
+                    excess=r.to_numpy()[valid]-(exit[valid]/entry[valid]*(1-fee_bps/10000.)**2-1)
+                    market_excess=100*excess.mean(); market_wins=int((excess>0).sum())
             result.append({"strategy":mode,"days":hold,"trades":n,"wins":wins,
                            "winrate":100*wins/n if n else np.nan,
                            "avg":100*r.mean() if n else np.nan,
@@ -120,21 +132,28 @@ def summarize(prices, sig, fee_bps, start, horizons=HORIZONS, methods=STRATEGIES
                            "daily":100*((1+r)**(1/hold)-1).mean() if n else np.nan,
                            "total":100*(curve.iloc[-1]-1),
                            "cagr":cagr,"benchmark_cagr":benchmark_cagr,"excess_cagr":cagr-benchmark_cagr,
-                           "mdd":100*(curve/curve.cummax()-1).min(),"open":opened})
+                           "mdd":100*(curve/curve.cummax()-1).min(),"open":opened,
+                           "market_count":market_count,"market_excess":market_excess,"market_wins":market_wins})
             curves[(mode,hold)]=curve
     return pd.DataFrame(result),curves,benchmark
 
-def track_summary(prices,track,fee,start,period="full",horizons=None):
+def track_summary(prices,track,fee,start,period="full",horizons=None,experiments=False,market_prices=None):
     """Use unchanged rules across a fixed 10-year window and the final four-year check."""
     methods=SHORT_METHODS if track=="short" else STRATEGIES
     sig=short_signals(prices) if track=="short" else signals(prices)
+    if experiments:
+        from research_lab import lab_signals
+        sig,methods=lab_signals(prices,track,market_prices)
+    stop=pd.Timestamp(start)+pd.DateOffset(years=6) if period=="early" else None
     start=pd.Timestamp(start)+(pd.DateOffset(years=6) if period=="recent" else pd.DateOffset(years=0))
-    return summarize(prices,sig,fee,start,horizons or TRACKS[track],methods)
+    return summarize(prices,sig,fee,start,horizons or TRACKS[track],methods,end=stop,market_prices=market_prices)
 
 def rank_performance(table,sort_field="daily",min_trades=MIN_TRADES):
     """Do not place sparse signals at the top merely because their observed win rate is high."""
     out=table.copy()
-    out["enough_samples"]=out.trades.ge(min_trades)
+    out["enough_samples"]=out.trades.ge(min_trades)&out[sort_field].notna()
+    if "active_companies" in out: out["enough_samples"] &= out.active_companies.ge(5)
+    if sort_field=="market_excess" and "market_count" in out: out["enough_samples"] &= out.market_count.ge(min_trades)&out.market_count.ge(.8*out.trades)
     out=out.sort_values(["enough_samples",sort_field,"trades"],ascending=[False,False,False],na_position="last")
     out["rank"]=pd.Series(pd.NA,index=out.index,dtype="Int64")
     ok=out.enough_samples
@@ -158,7 +177,15 @@ def method_label(t,m):
             "STOCH":t("스토캐스틱 과매도 골든크로스","Oversold stochastic cross","Stochastic quá bán giao cắt tăng"),
             "BB20":t("볼린저 하단 회복","Bollinger lower-band recovery","Hồi phục dải Bollinger dưới"),
             "MA20":t("20일 이평선 돌파","20-day MA cross","Vượt MA 20 ngày"),
-            "BREAK20":t("20일 고점 돌파","20-day breakout","Vượt đỉnh 20 ngày")}.get(m,m)
+            "BREAK20":t("20일 고점 돌파","20-day breakout","Vượt đỉnh 20 ngày"),
+            "RSI_MKT":"RSI + "+t("시장 추세","market trend","xu hướng thị trường"),
+            "BB_MKT":t("볼린저 + 시장 추세","Bollinger + market trend","Bollinger + xu hướng thị trường"),
+            "RSI_MV":"RSI + "+t("시장·거래량","market & volume","thị trường & khối lượng"),
+            "BB_MV":t("볼린저 + 시장·거래량","Bollinger + market & volume","Bollinger + thị trường & khối lượng"),
+            "A_MKT":"A + "+t("시장 추세","market trend","xu hướng thị trường"),
+            "A_CONFIRM":"A + "+t("50일선 확인","MA50 confirmation","xác nhận MA50"),
+            "D_RECOVER":t("D · 52주 낙폭 회복","D · 52-week drawdown recovery","D · hồi phục sụt giảm 52 tuần"),
+            "E_TREND":t("E · 200일선 추세 돌파","E · MA200 trend breakout","E · vượt xu hướng MA200")}.get(m,m)
 
 @st.cache_data(ttl=3600,max_entries=64,show_spinner=False)
 def price_history(symbol):
@@ -168,8 +195,9 @@ def price_history(symbol):
                                 auto_adjust=True,actions=False,timeout=12)
     if d.empty:
         raise ValueError("Price history unavailable")
-    d=d[["Open","High","Low","Close"]].apply(pd.to_numeric,errors="coerce").dropna()
-    d=d[(d>0).all(axis=1)]
+    ohlc=["Open","High","Low","Close"]
+    d=d[ohlc+(["Volume"] if "Volume" in d else [])].apply(pd.to_numeric,errors="coerce").dropna(subset=ohlc)
+    d=d[(d[ohlc]>0).all(axis=1)]
     d.index=pd.to_datetime(d.index).tz_localize(None).normalize()
     d=d[~d.index.duplicated(keep="last")].sort_index()
     return completed_history(d,symbol)
@@ -197,6 +225,9 @@ def performance_table(t,table,track):
     keys=["strategy","days","trades","winrate","avg","median"]
     if track=="short": keys=["rank",*keys,"daily"] if "rank" in table else [*keys,"daily"]
     keys+= ["cagr","excess_cagr","mdd","open","enough_samples"]
+    if table.market_count.gt(0).any():
+        cols.update({"market_count":t("ETF 비교 거래","ETF matched trades","Giao dịch so ETF"),"market_excess":t("ETF 초과 %p","ETF excess pp","Vượt ETF đpt")})
+        keys+=["market_count","market_excess"]
     return table[keys].rename(columns=cols).round(3 if track=="short" else 1)
 
 
@@ -217,16 +248,26 @@ def render_backtest(t,code,name,symbol):
                  "Completed bars; next-open entry and exit; costs included. 252 sessions ≈ one year. No retrospective current financial filter.",
                  "Nến đã hoàn tất; vào/ra tại giá mở cửa tiếp theo; có chi phí. 252 phiên ≈ một năm. Không áp bộ lọc tài chính hiện tại về quá khứ."))
     cost=st.number_input(t("편도 거래비용 (bp)","Cost per side (bp)","Chi phí một chiều (bp)"),0,300,15,key="bt_cost")
-    key=(code,cost)
+    experiments=st.checkbox(t("개선 전략·시장 ETF 비교 포함","Include experimental rules and market ETFs","Gồm quy tắc thử nghiệm và ETF thị trường"),value=True,key="bt_experiments")
+    key=(code,cost,experiments)
     if st.button(t("백테스트 실행","Run backtest","Chạy kiểm định"),key="run_bt",type="primary"):
         try:
             with st.spinner(t("세 트랙 가격 조회 및 계산","Loading and calculating three tracks","Tải và tính ba nhóm")):
                 d=price_history(symbol)
                 start=pd.Timestamp(date.today())-pd.DateOffset(years=10)
-                reports={}
+                reports={}; market_prices=None
+                if experiments:
+                    from research_lab import MARKET_PROXIES
+                    market="KR" if symbol.endswith((".KS",".KQ")) else "US"
+                    try: market_prices=price_history(MARKET_PROXIES[market])
+                    except Exception: pass
+                split=start+pd.DateOffset(years=6)
+                periods=["full"]
+                if len(d.loc[d.index>=split])>=2: periods.append("recent")
+                if experiments and len(d.loc[(d.index>=start)&(d.index<split)])>=2: periods.append("early")
                 for tr in TRACKS:
-                    for period in ("full","recent"):
-                        reports[(tr,period)]=track_summary(d,tr,cost,start,period)
+                    for period in periods:
+                        reports[(tr,period)]=track_summary(d,tr,cost,start,period,experiments=experiments,market_prices=market_prices)
                 st.session_state["_bt_3track"]=(key,reports)
         except Exception:
             st.session_state.pop("_bt_3track",None)
@@ -235,10 +276,17 @@ def render_backtest(t,code,name,symbol):
     if not saved or saved[0]!=key:
         return
     _,reports=saved
-    period=st.radio(t("성과 기간","Evaluation period","Giai đoạn đánh giá"),["full","recent"],index=int(track=="short"),
-                    format_func=lambda k:t("전체 10년","Full 10 years","Toàn bộ 10 năm") if k=="full" else t("최근 4년 별도 확인","Recent 4-year check","Kiểm tra 4 năm gần đây"),
+    periods=[p for tr,p in reports if tr==track]
+    period=st.radio(t("성과 기간","Evaluation period","Giai đoạn đánh giá"),periods,index=int(track=="short" and "recent" in periods),
+                    format_func=lambda k:{"full":t("전체 10년","Full 10 years","Toàn bộ 10 năm"),"recent":t("최근 4년","Recent 4 years","4 năm gần đây"),"early":t("이전 6년","Earlier 6 years","6 năm trước")}[k],
                     horizontal=True,key="bt_period_"+track)
     table,curves,benchmark=reports[(track,period)]
+    if experiments:
+        st.caption(t("실험: A의 50일선 회복 확인, D는 52주 고점 대비 20% 이상 낙폭 후 50일선 회복, E는 상승 중인 200일선 돌파. 별도 고정 규칙이며 A/B/C의 6/9 조건을 적용하지 않는 D/E도 포함됩니다.",
+                     "Experiments: A confirmed above MA50; D recovers MA50 after ≥20% 52-week drawdown; E crosses above a rising MA200. Separate fixed rules; D/E do not use the A/B/C 6/9 gate.",
+                     "Thử nghiệm: A xác nhận MA50; D hồi phục MA50 sau giảm ≥20% từ đỉnh 52 tuần; E vượt MA200 đang tăng. D/E không dùng điều kiện 6/9 A/B/C."))
+    if experiments and not table.market_count.gt(0).any():
+        st.caption(t("ETF 비교 가능 거래 없음. 시장·거래량 필터는 자료 확인 시에만 제공됩니다.","No matched ETF trades; market and volume rules only shown when inputs are available.","Không có giao dịch so ETF; quy tắc thị trường và khối lượng cần dữ liệu."))
     st.caption(f"{benchmark.index[0].date()} – {benchmark.index[-1].date()} · {len(benchmark):,} "+t("거래일","sessions","phiên"))
     if (period=="full" and len(benchmark)<2300) or (period=="recent" and len(benchmark)<850):
         st.warning(t("목표 검증기간보다 짧은 가격 이력입니다.","Price history is shorter than the target window.","Lịch sử giá ngắn hơn giai đoạn mục tiêu."))
@@ -255,8 +303,8 @@ def render_backtest(t,code,name,symbol):
     table_unit(t,t("거래일 · 회 · % · %p","Sessions · count · % · pp","Phiên · số lần · % · đpt"))
     st.dataframe(performance_table(t,selected,track),hide_index=True,width="stretch")
     st.caption(t("매수 후 보유 연환산 수익률","Buy & hold CAGR","CAGR mua và giữ")+f" {float(selected.benchmark_cagr.iloc[0]):.1f}%")
-    methods=SHORT_METHODS if track=="short" else STRATEGIES
-    chart=pd.DataFrame({mode:curves[(mode,h)] for mode in methods})
+    methods=table.strategy.unique()
+    chart=pd.DataFrame({method_label(t,mode):curves[(mode,h)] for mode in methods})
     chart[t("매수 후 보유","Buy & hold","Mua và giữ")]=benchmark
     st.line_chart((chart-1)*100,y_label="%")
     with st.expander(t("전체 보유기간 결과","All holding periods","Tất cả thời gian giữ")):
