@@ -140,15 +140,14 @@ def render(t, labels, weights, target, data, page="ranking"):
         st.caption(t("거래정지·관리종목·우선주 공식 지정 정보는 아직 완전히 연동되지 않았습니다. 알려진 정지와 비대상 명칭은 제외합니다.",
                      "Official halt, management designation and preferred-share coverage is incomplete. Known halts and instrument-name matches are excluded.",
                      "Chưa đầy đủ dữ liệu chính thức về đình chỉ, cảnh báo và cổ phiếu ưu đãi. Loại các trường hợp đã biết và tên phù hợp."))
-    with st.expander(t("연동 현황 · 계산 기준","Coverage & methodology","Độ phủ và phương pháp")):
+    with st.expander(t("데이터 연동 현황","Data coverage","Độ phủ dữ liệu")):
         for field,label in zip(["quote_ok","fy_ok","ev_ok"],[t("시세","Price","Giá"),
                          t("연간 매출·영업이익·순이익","Annual sales, operating and net income",
                            "Doanh thu, lợi nhuận hoạt động và ròng năm"),"EV"]):
             st.write(f"{label}   {data[field].sum():,} / {len(data):,}")
-        st.write(t(
-            "상세 화면과 동일하게 최신 연간 영업이익률·분기 기준 ROE, 매출·순이익 전년비, 분기 부채비율, 순이익 증감률의 절댓값으로 품질을 평가합니다. 품질 가중치 80% 이상이 필요합니다. 할인율 = 1 − EV ÷ (영업이익 × 목표 배수). 할인율이 양수인 흑자 기업만 포함합니다.",
-            "As in the detail view, quality uses annual operating margin, ROE, annual sales and profit growth, quarterly liabilities/equity and absolute annual profit change. Requires 80% quality coverage. Discount = 1 − EV / (operating income × target). Only profitable firms with a positive discount qualify.",
-            "Như trang chi tiết, điểm dùng biên hoạt động năm, ROE, tăng trưởng doanh thu và lợi nhuận, nợ/vốn quý và độ biến động lợi nhuận năm. Cần độ phủ chất lượng 80%. Chiết khấu = 1 − EV / (lợi nhuận hoạt động × hệ số). Chỉ chọn doanh nghiệp có lãi và chiết khấu dương."))
+        st.caption(t("재무 기준 및 가치평가를 충족한 종목만 표시합니다. 필수 자료가 부족하면 별도로 분류합니다.",
+                     "Only stocks meeting financial and valuation criteria are shown. Missing required data are classified separately.",
+                     "Chỉ hiển thị cổ phiếu đạt tiêu chí tài chính và định giá. Phân loại riêng dữ liệu bắt buộc còn thiếu."))
         st.caption(t("가격이 7일보다 오래되거나 거래정지·비대상 증권·자료 부족인 경우 제외합니다. 투자 추천이 아닙니다.",
                      "Excludes stale prices over 7 days, halts, other instruments and incomplete data. Not investment advice.",
                      "Loại giá cũ hơn 7 ngày, mã đình chỉ, công cụ khác và dữ liệu thiếu. Không phải khuyến nghị đầu tư."))
