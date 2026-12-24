@@ -119,3 +119,22 @@ GitHub 저장소의 루트에 `legacy_app.py`, `scanner.py`, `requirements.txt`,
   for today's screened candidates, not point-in-time or independent validation.
   Derived snapshots include market-specific coverage, date and fees, never raw
   vendor prices. Single-stock exit comparisons reuse existing downloaded prices.
+
+### v16.7 — Point-in-time input integrity
+- Historical eligibility accepts two dated CSVs: daily security status/cap
+  snapshots (including exact local-market session and decision timestamp), and
+  fiscal observations with filing/revision availability time. All timestamps
+  must include an explicit UTC offset; source and identity required.
+- Select the latest daily record known at the decision, then the newest fiscal
+  period known at that decision; a late revision of an older fiscal period
+  cannot override a more recent one. Missing days and future-only observations
+  fail closed. Conflicting simultaneous revisions are rejected.
+- Apply KRW 300bn market-cap, ROE ≥5%, debt/equity 0–200%, operating profit >0,
+  common stock, listed/non-managed/non-halted; finance remains separate.
+  Historical financial periods older than 550 days are flagged stale.
+- Uploaded CSV integrity check is capped at 250k rows per file in the UI.
+  It audits eligibility, not portfolio returns, data provenance, completeness
+  of delisted names, historical FX attribution or vendor redistribution rights.
+  The existing 3 DART annual CSVs have dated receipts but do not establish
+  historical cap/status or verified as-filed revision archives. No full
+  point-in-time performance is claimed until suitable historical data are supplied.
