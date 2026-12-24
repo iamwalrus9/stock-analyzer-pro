@@ -22,24 +22,44 @@ def snapshot():
     return base.merge(saved, on="code", validate="1:1")
 
 
-def open_ranked(codes):
+def open_ranked(codes, key="ranked"):
     from watchlist import open_company
-    state = st.session_state["ranked"]["selection"]
+    state = st.session_state[key]["selection"]
     rows, cells = state.get("rows", []), state.get("cells", [])
     pos = cells[0][0] if cells else rows[0] if rows else None
     if isinstance(pos, int) and 0 <= pos < len(codes):
         open_company(codes[pos])
 
 
-def render(t, labels, weights, target, data):
-    st.subheader(t("저평가 우량주 랭킹","Quality & value ranking","Xếp hạng chất lượng và định giá"))
-    cols = st.columns(3)
-    saved_market, saved_quality, saved_discount = st.session_state.get("filters", (0,60,10))
-    market = cols[0].selectbox(t("시장","Market","Thị trường"),
-                               [t("전체","All","Tất cả"),"KR","US"], index=saved_market, key="filter_market")
-    quality = cols[1].slider(t("최소 품질 점수","Minimum quality","Chất lượng tối thiểu"),0,100,saved_quality, key="filter_quality")
-    discount = cols[2].slider(t("최소 할인율 (%)","Minimum discount (%)","Chiết khấu tối thiểu (%)"),0,100,saved_discount, key="filter_discount")
-    st.session_state.filters = ({"KR":1,"US":2}.get(market,0),quality,discount)
+def market_name(t,market):
+    return {"KR":t("한국","South Korea","Hàn Quốc"),"US":t("미국","United States","Hoa Kỳ"),
+            "ALL":t("전체","All","Tất cả")}[market]
+
+
+def render(t, labels, weights, target, data, page="ranking"):
+    screening=page=="screen"
+    st.subheader(t("종목 스크리너","Stock screener","Bộ lọc cổ phiếu") if screening else
+                 t("국가별 우량주 랭킹","Country rankings","Xếp hạng theo quốc gia"))
+    if screening:
+        cols=st.columns(3)
+        saved_market,saved_quality,saved_discount=st.session_state.get("filters",(0,60,10))
+        market=cols[0].selectbox(t("시장","Market","Thị trường"),["ALL","KR","US"],
+                    index=saved_market,format_func=lambda k:market_name(t,k),key="filter_market")
+        quality=cols[1].slider(t("최소 품질 점수","Minimum quality","Chất lượng tối thiểu"),0,100,saved_quality,key="filter_quality")
+        discount=cols[2].slider(t("최소 할인율 (%)","Minimum discount (%)","Chiết khấu tối thiểu (%)"),0,100,saved_discount,key="filter_discount")
+        st.session_state.filters=({"KR":1,"US":2}.get(market,0),quality,discount)
+    else:
+        saved=st.session_state.get("_rank_country","KR")
+        market=st.selectbox(t("국가","Country","Quốc gia"),["KR","US"],index=int(saved=="US"),
+                format_func=lambda k:market_name(t,k),key="rank_country")
+        st.session_state["_rank_country"]=market
+        quality,discount=60,10
+        st.caption(t("순위 기준: 품질 60점 이상 · EV 할인율 10% 이상. 별도 조건 검색은 스크리너에서.",
+                     "Ranking: quality ≥60 · EV discount ≥10%. Use the screener for custom filters.",
+                     "Xếp hạng: chất lượng ≥60 · chiết khấu EV ≥10%. Tùy chỉnh trong bộ lọc."))
+        st.caption(t("지원 시장: 한국 · 미국 (베트남 시장 데이터 미연동)",
+                     "Markets: South Korea · United States (Vietnam market not connected)",
+                     "Thị trường: Hàn Quốc · Hoa Kỳ (chưa kết nối dữ liệu Việt Nam)"))
     if market in ("KR","US"):
         data = data[data.market == market]
     if not sum(weights[k] for k in FACTORS):
@@ -58,7 +78,7 @@ def render(t, labels, weights, target, data):
     st.caption(t("재무 통과","Financial pass","Đạt tài chính")+f" {len(verified):,} · "+
                t("재무 미검증 (평가 가능)","Unverified (scorable)","Chưa xác minh (có điểm)")+f" {len(unknown):,} · "+
                t("금융주 별도","Finance separate","Tài chính riêng")+f" {len(finance):,}")
-    if verified.empty and not unknown.empty:
+    if verified.empty and not unknown.empty and not screening:
         st.warning(t("시가총액·ROE·업종 등 검증 자료가 없는 저장본입니다. 아래는 참고 순위이며 우량주 필수 조건 충족으로 분류하지 않습니다.",
                      "Saved data lack cap, ROE or sector verification. The ranking below is reference only, not financially qualified.",
                      "Dữ liệu lưu thiếu vốn hóa, ROE hoặc ngành. Xếp hạng dưới đây chỉ tham khảo, không xác nhận đủ tiêu chí."))
@@ -80,7 +100,7 @@ def render(t, labels, weights, target, data):
               t("EV/영업이익","EV/operating income","EV/LN hoạt động"),"FY",*labels]
     raw_table = result[keys].copy()
     raw_table.columns = titles
-    show_factors=st.checkbox(t("세부 평가 점수 표시","Show factor scores","Hiện điểm thành phần"),key="show_rank_factors")
+    show_factors=st.checkbox(t("세부 평가 점수 표시","Show factor scores","Hiện điểm thành phần"),key="show_screen_factors" if screening else "show_rank_factors")
     table = result[keys if show_factors else keys[:-len(FACTORS)-1]].round(1)
     table["cap_krw"]=(result.cap_krw/1e12).round(2)
     table["fy"] = table.fy.astype("Int64")
@@ -88,6 +108,10 @@ def render(t, labels, weights, target, data):
     table=table.rename(columns=shown_titles)
     table.index.name = "#"
     if table.empty:
+        if screening and not unknown.empty and verified.empty:
+            st.warning(t("재무 검증 자료가 부족해 검색 후보를 확정할 수 없습니다.",
+                         "Financial verification is insufficient; unverified stocks are not screening candidates.",
+                         "Thiếu xác minh tài chính; không đưa mã chưa xác minh vào ứng viên."))
         st.info(t("조건을 충족한 종목이 없습니다.","No matches.","Không có kết quả phù hợp."))
     else:
         st.caption(t("종목을 클릭하면 상세 분석으로 이동합니다.",
@@ -95,14 +119,13 @@ def render(t, labels, weights, target, data):
         table_unit(t, t("점수 · % · 조 원 · 배","Points · % · T KRW · multiple","Điểm · % · nghìn tỷ KRW · hệ số"))
         st.dataframe(table, width="stretch", height=min(490, 40+35*len(table)),
                      column_config={shown_titles["cap_krw"]:st.column_config.NumberColumn(format="%.2f")},
-                     key="ranked", selection_mode=["single-row", "single-cell"],
-                     on_select=lambda: open_ranked(result.code.tolist()))
-        st.download_button(t("순위 CSV","Ranking CSV","Tải xếp hạng CSV"),
-                           raw_table.to_csv().encode("utf-8-sig"),"ranking.csv")
+                     key="screened" if screening else "ranked", selection_mode=["single-row", "single-cell"],
+                     on_select=lambda: open_ranked(result.code.tolist(),"screened" if screening else "ranked"))
+        st.download_button(t("후보 CSV","Candidates CSV","CSV ứng viên") if screening else t("순위 CSV","Ranking CSV","Tải xếp hạng CSV"),
+                           raw_table.to_csv().encode("utf-8-sig"),"candidates.csv" if screening else "ranking.csv")
+    if not screening:
+        return
     render_technical_scan(t,verified_ranked,tuple(data.groupby("market")["asof"].first().items()))
-    render_track_research(t,verified_ranked,tuple(data.groupby("market")["asof"].first().items()))
-    render_risk_lab(t,verified_ranked,tuple(data.groupby("market")["asof"].first().items()))
-    render_pit_lab(t)
     with st.expander(t("금융주 · 제외 · 데이터 누락","Finance · exclusions · missing data","Tài chính · loại trừ · dữ liệu thiếu")):
         if not finance.empty:
             st.write(t("금융주는 EV/영업이익 일반기업 순위에 포함하지 않습니다.",
@@ -130,3 +153,23 @@ def render(t, labels, weights, target, data):
                      "Excludes stale prices over 7 days, halts, other instruments and incomplete data. Not investment advice.",
                      "Loại giá cũ hơn 7 ngày, mã đình chỉ, công cụ khác và dữ liệu thiếu. Không phải khuyến nghị đầu tư."))
 
+
+
+def render_research(t,weights,target,data):
+    st.subheader(t("전체 전략 연구","Portfolio strategy research","Nghiên cứu chiến lược danh mục"))
+    market=st.selectbox(t("연구 시장","Research market","Thị trường nghiên cứu"),["ALL","KR","US"],
+                        format_func=lambda k:market_name(t,k),key="research_country")
+    if market!="ALL":
+        data=data[data.market.eq(market)]
+    data=gate_frame(data)
+    if not sum(weights[k] for k in FACTORS):
+        st.warning(t("품질 가중치를 하나 이상 설정하세요.","Set a positive quality weight.","Chọn ít nhất một trọng số chất lượng dương."))
+        candidates=data.iloc[:0]
+    else:
+        _,q,d=st.session_state.get("filters",(0,60,10))
+        candidates=rank(data[data.gate.eq("pass")],weights,target,q,d)
+    st.caption(t("현재 재무 검증 후보","Current verified candidates","Ứng viên hiện tại đã xác minh")+f" · {len(candidates):,}")
+    window=tuple(data.groupby("market")["asof"].first().items())
+    render_track_research(t,candidates,window)
+    render_risk_lab(t,candidates,window)
+    render_pit_lab(t)
