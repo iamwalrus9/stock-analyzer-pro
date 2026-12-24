@@ -48,6 +48,12 @@ class Screening(unittest.TestCase):
         app.radio[0].set_value(1).run()
         self.assertFalse(app.exception)
         self.assertEqual(app.slider(key="growth").value,45)
+        self.assertIn("시총 (조 원)", app.dataframe[0].value.columns)
+        self.assertIn("ROE %", app.dataframe[0].value.columns)
+        self.assertIn("부채비율 %", app.dataframe[0].value.columns)
+        self.assertNotIn("수익성", app.dataframe[0].value.columns)
+        app.checkbox(key="show_rank_factors").check().run()
+        self.assertIn("수익성", app.dataframe[0].value.columns)
         for language in ["English","Tiếng Việt","한국어"]:
             app.selectbox[1].select(language).run()
             self.assertFalse(app.exception)
@@ -55,3 +61,4 @@ class Screening(unittest.TestCase):
             self.assertTrue((app.dataframe[0].value.iloc[:,2] == "US").all())
         app.radio[0].set_value(0).run()
         self.assertFalse(app.exception)
+
