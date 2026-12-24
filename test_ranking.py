@@ -43,27 +43,71 @@ class Screening(unittest.TestCase):
     @patch("markets.enterprise", side_effect=ValueError)
     @patch("markets.supplement", side_effect=ValueError)
     def test_screen(self, *_):
-        app = AppTest.from_file("app.py", default_timeout=30).run()
-        app.slider(key="growth").set_value(45).run()
-        app.segmented_control(key="view").set_value(1).run()
-        self.assertFalse(app.exception)
-        self.assertEqual(app.slider(key="growth").value,45)
-        self.assertIn("시총 (조 원)", app.dataframe[0].value.columns)
-        self.assertIn("ROE %", app.dataframe[0].value.columns)
-        self.assertIn("부채비율 %", app.dataframe[0].value.columns)
-        self.assertNotIn("수익성", app.dataframe[0].value.columns)
-        app.checkbox(key="show_rank_factors").check().run()
-        self.assertIn("수익성", app.dataframe[0].value.columns)
-        for language in ["English","Tiếng Việt","한국어"]:
-            app.selectbox(key="language").select(language).run()
+        from accounts import SyncError
+        # Test the actual login workflow, not a client-side toggle.
+        token="x"*43
+        def server(action,key="",**fields):
+            if key!=token:raise SyncError(401)
+            return {"state":{"weights":DEFAULT_WEIGHTS.copy(),"favorites":[],"target":10},"etag":"test"}
+        with patch("accounts.call",side_effect=server):
+            app=AppTest.from_file("app.py",default_timeout=30).run()
+            app.slider(key="growth").set_value(45).run()
+            app.segmented_control(key="view").set_value(1).run()
             self.assertFalse(app.exception)
-            app.selectbox(key="rank_country").select("US").run()
-            self.assertTrue((app.dataframe[0].value.iloc[:,2] == "US").all())
-        self.assertFalse(any("기술적 신호 검색" in x.label for x in app.expander))
-        app.segmented_control(key="view").set_value(3).run()
-        self.assertFalse(app.exception)
-        self.assertTrue(any("기술적 신호 검색" in x.label for x in app.expander))
-        app.slider(key="filter_quality").set_value(65).run()
-        app.segmented_control(key="view").set_value(0).run()
-        self.assertFalse(app.exception)
+            preview=app.dataframe[0].value
+            self.assertEqual(len(preview),5)
+            self.assertEqual(preview["순위"].tolist(),[1,2,3,4,5])
+            self.assertEqual(list(preview.columns),["순위","기업","점수","할인율 %","시총 (억 원)"])
+            self.assertFalse(app.get("download_button"))
+            self.assertFalse(any(w.key=="show_rank_factors" for w in app.checkbox))
+            self.assertFalse(any(w.key=="growth" for w in app.slider))
+            app.button(key="rank_login").click().run()
+            self.assertTrue(app.session_state["_login_prompt"])
+            app.segmented_control(key="view").set_value(3).run()
+            self.assertFalse(app.exception)
+            self.assertFalse(app.dataframe)
+            self.assertFalse(app.get("download_button"))
+            self.assertFalse(any("기술적 신호 검색" in x.label for x in app.expander))
+            app.segmented_control(key="view").set_value(1).run()
+            app.text_input[0].set_value("incorrect")
+            next(b for b in app.button if b.label=="로그인").click().run()
+            self.assertTrue(app.error)
+            self.assertEqual(len(app.dataframe[0].value),5)
+            app.text_input[0].set_value(token)
+            next(b for b in app.button if b.label=="로그인").click().run()
+            self.assertFalse(app.exception)
+            self.assertGreater(len(app.dataframe[0].value),5)
+            self.assertTrue(app.get("download_button"))
+            app.checkbox(key="show_rank_factors").check().run()
+            self.assertIn("수익성",app.dataframe[0].value.columns)
+            self.assertIn("ROE %",app.dataframe[0].value.columns)
+            for language in ["English","Tiếng Việt","한국어"]:
+                app.selectbox(key="language").select(language).run()
+                app.selectbox(key="rank_country").select("US").run()
+                self.assertFalse(app.exception)
+                self.assertGreater(len(app.dataframe[0].value),5)
+            app.segmented_control(key="view").set_value(3).run()
+            self.assertFalse(app.exception)
+            self.assertTrue(any("기술적 신호 검색" in x.label for x in app.expander))
+            app.slider(key="filter_quality").set_value(65).run()
+            next(b for b in app.button if b.label=="로그아웃").click().run()
+            app.segmented_control(key="view").set_value(1).run()
+            self.assertFalse(app.exception)
+            self.assertEqual(len(app.dataframe[0].value),5)
+            self.assertFalse(app.get("download_button"))
 
+    def test_small_cap_preview_no_hidden_rows(self):
+        from screen_ui import render_ranking
+        from unittest.mock import Mock
+        data=pd.DataFrame([dict(code=f"T{i}",name=f"Company {i}",score=90-i,quality=80,discount=25,
+                                cap_krw=5e10+i*1e9,roe_pct=10,debt_pct=50)
+                           for i in range(8)],index=range(1,9))
+        t=lambda ko,en,vi:ko
+        with patch("screen_ui.st") as st,patch("screen_ui.login_prompt") as prompt:
+            render_ranking(t,data,False,[])
+            shown=st.dataframe.call_args.args[0]
+            self.assertEqual(len(shown),5)
+            self.assertTrue(shown["기업"].str.contains("소형주").all())
+            self.assertFalse(shown["기업"].str.contains("Company 5").any())
+            st.download_button.assert_not_called()
+            prompt.assert_called_once()
