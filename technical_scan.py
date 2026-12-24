@@ -101,12 +101,22 @@ def render_technical_scan(t,ranked,window_id):
             bar.empty()
             st.session_state["_tech_scan"]=(signature,result,errors,retried)
         saved=st.session_state.get("_tech_scan")
-        if not saved or saved[0]!=signature:
+        if not saved:
             return
-        _,data,errors,retried=saved
+        past_signature,data,errors,retried=saved
+        past_codes,past_window=past_signature
+        if past_signature!=signature:
+            st.warning(t("이전 검색 결과입니다. 현재 재무 데이터 또는 후보가 변경되었습니다. 새 결과를 보려면 다시 검색하세요.",
+                         "Previous scan: financial data or candidates have changed. Run again for current results.",
+                         "Kết quả quét trước: dữ liệu tài chính hoặc ứng viên đã thay đổi. Quét lại để xem kết quả mới."))
+        st.caption(t("검색 당시 데이터","Scan snapshot","Dữ liệu lúc quét")+" · "+" · ".join(f"{m} {stamp} UTC" for m,stamp in past_window))
         matched=data[data.signal.ne("")]
-        st.write(t("신호 종목","Matches","Có tín hiệu")+f" {len(matched)} / {len(codes)} · "+
+        st.write(t("신호 종목","Matches","Có tín hiệu")+f" {len(matched)} / {len(past_codes)} · "+
                  t("재시도","Retried","Thử lại")+f" {retried} · "+t("데이터 부족/실패","Missing/failed","Thiếu/lỗi")+f" {len(errors)}")
+        cols=st.columns(3)
+        for col,mode,label in zip(cols,"ABC",(t("장기 바닥","Long-term base","Đáy dài hạn"),t("상승 눌림목","Uptrend pullback","Điều chỉnh tăng"),t("추세 전환","Trend reversal","Đảo chiều"))):
+            col.metric(f"{mode} · {label}",int(data.signal.str.split(",").apply(lambda parts:mode in parts).sum()))
+        st.caption(t("전략 중복 신호 포함","Strategies may overlap","Tín hiệu có thể trùng lặp"))
         if not matched.empty:
             from display_units import table_unit
             table_unit(t,t("조건 충족 개수","Condition counts","Số điều kiện"))
@@ -114,7 +124,12 @@ def render_technical_scan(t,ranked,window_id):
         else:
             st.info(t("조건에 맞는 신호가 없습니다.","No matching signals.","Không có tín hiệu phù hợp."))
         if not errors.empty:
-            st.dataframe(errors.rename(columns={"code":t("코드","Code","Mã"),"name":t("종목명","Company","Công ty"),"market":t("시장","Market","Thị trường"),"reason":t("실패 사유","Failure reason","Lý do lỗi")}),hide_index=True,width="stretch")
+            reasons={"history":t("가격 이력 부족","Insufficient price history","Thiếu lịch sử giá"),
+                     "stale":t("최근 가격 없음","Stale prices","Giá không cập nhật"),
+                     "no_price":t("가격 자료 없음","No price data","Không có dữ liệu giá"),
+                     "download":t("다운로드 실패","Download failed","Tải thất bại"),
+                     "calculation":t("계산 오류","Calculation error","Lỗi tính toán")}
+            st.dataframe(errors.assign(reason=errors.reason.map(reasons).fillna(errors.reason)).rename(columns={"code":t("코드","Code","Mã"),"name":t("종목명","Company","Công ty"),"market":t("시장","Market","Thị trường"),"reason":t("실패 사유","Failure reason","Lý do lỗi")}),hide_index=True,width="stretch")
         joined=pd.concat([data.assign(status="ok"),errors.assign(status="failed")],ignore_index=True)
         st.download_button(t("전체 신호·실패 CSV","All signals and failures CSV","CSV tín hiệu và lỗi"),
                            joined.to_csv(index=False).encode("utf-8-sig"),"technical_scan.csv")
