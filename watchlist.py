@@ -8,6 +8,8 @@ def open_company(code):
     if isinstance(code, str) and code in listings():
         st.session_state.company = code
         st.session_state.view = 0
+        from search_history import mark_visit
+        mark_visit()
 
 
 def selected():
@@ -80,3 +82,4 @@ def favorites(t, code, name, detail):
         remove=t("관심종목 삭제","Remove stock","Bỏ theo dõi"),
         label=t("이 브라우저의 관심종목","Saved in this browser","Đã lưu trong trình duyệt"),
         error=t("브라우저 저장소를 확인하세요.","Browser storage unavailable.","Không thể lưu trên trình duyệt.")))
+

@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {clean,remember,LIMIT} from './search_history.mjs';
+let rows=[];
+for(let i=0;i<130;i++)rows=remember(rows,{code:String(i),name:'Stock '+i});
+assert.equal(rows.length,LIMIT);
+assert.equal(rows[0].code,'129');
+assert.equal(rows.at(-1).code,'30');
+rows=remember(rows,{code:'50',name:'Updated'});
+assert.equal(rows[0].code,'50');
+assert.equal(rows.length,100);
+assert.equal(rows.filter(x=>x.code==='50').length,1);
+assert.deepEqual(clean([null,{code:'<bad>',name:'bad'}]),[]);
+console.log('History limit, deduplication and validation passed');

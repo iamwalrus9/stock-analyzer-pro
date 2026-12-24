@@ -5,6 +5,7 @@ import streamlit as st
 
 from ranking import FACTORS, rank
 from universe import directory
+from display_units import table_unit
 
 
 @st.cache_data(show_spinner=False)
@@ -49,7 +50,7 @@ def render(t, labels, weights, target, data):
               t("시장","Market","Thị trường"),t("종합","Score","Điểm"),
               t("품질","Quality","Chất lượng"),t("할인율 %","Discount %","Chiết khấu %"),
               t("EV/영업이익","EV/operating income","EV/LN hoạt động"),"FY",*labels]
-    table = result[keys].round(2)
+    table = result[keys].round(1)
     table["fy"] = table.fy.astype("Int64")
     table.columns = titles
     table.index.name = "#"
@@ -58,6 +59,7 @@ def render(t, labels, weights, target, data):
     else:
         st.caption(t("종목을 클릭하면 상세 분석으로 이동합니다.",
                      "Select a stock to open its analysis.", "Chọn một mã để xem phân tích."))
+        table_unit(t, t("점수 · % · 배","Points · % · multiple","Điểm · % · hệ số"))
         st.dataframe(table, width="stretch", height=min(490, 40+35*len(table)),
                      key="ranked", selection_mode=["single-row", "single-cell"],
                      on_select=lambda: open_ranked(result.code.tolist()))
@@ -75,3 +77,4 @@ def render(t, labels, weights, target, data):
         st.caption(t("가격이 7일보다 오래되거나 거래정지·비대상 증권·자료 부족인 경우 제외합니다. 투자 추천이 아닙니다.",
                      "Excludes stale prices over 7 days, halts, other instruments and incomplete data. Not investment advice.",
                      "Loại giá cũ hơn 7 ngày, mã đình chỉ, công cụ khác và dữ liệu thiếu. Không phải khuyến nghị đầu tư."))
+

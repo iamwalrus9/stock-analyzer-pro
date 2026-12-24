@@ -1,0 +1,43 @@
+import unittest
+import numpy as np
+import pandas as pd
+from strategy_backtest import signals, backtest, summarize
+
+class Backtests(unittest.TestCase):
+    def prices(self):
+        idx=pd.bdate_range("2011-01-01",periods=3800)
+        x=np.arange(len(idx))
+        close=100+0.02*x+20*np.sin(x/35)+8*np.sin(x/5)
+        return pd.DataFrame({"Open":close,"High":close+2,"Low":close-2,"Close":close},index=idx)
+    def test_no_future_bars(self):
+        d=self.prices()
+        cut=2500
+        pd.testing.assert_frame_equal(signals(d).iloc[:cut],signals(d.iloc[:cut]))
+    def test_strict_counts(self):
+        f=signals(self.prices())
+        for mode in "ABC":
+            selected=f[f[mode]]
+            self.assertTrue((selected["count"]>=6).all())
+            self.assertTrue((selected["week_count"]>=2).all())
+            self.assertTrue((selected["month_count"]>=2).all())
+    def test_next_open_and_cost(self):
+        d=pd.DataFrame({"Open":[100,110,130,150,160],"Close":[100,115,135,150,160]},index=pd.bdate_range("2020-01-01",periods=5))
+        s=pd.Series([True,False,False,False,False],index=d.index)
+        trades,curve,opened=backtest(d,s,2,10)
+        self.assertEqual(trades.iloc[0]["entry"],d.index[1])
+        self.assertEqual(trades.iloc[0]["exit"],d.index[3])
+        self.assertAlmostEqual(curve.iloc[-1],150/110*.999**2)
+        self.assertFalse(opened)
+    def test_open_trade_not_win(self):
+        d=self.prices().iloc[:5]
+        s=pd.Series([True,False,False,False,False],index=d.index)
+        trades,curve,opened=backtest(d,s,21,10)
+        self.assertTrue(trades.empty)
+        self.assertTrue(opened)
+        self.assertNotEqual(curve.iloc[-1],1.0)
+    def test_twelve_results(self):
+        d=self.prices()
+        table,curves,benchmark=summarize(d,signals(d),15,d.index[1000])
+        self.assertEqual(len(table),12)
+        self.assertEqual(len(curves),12)
+        self.assertEqual(benchmark.iloc[0],1)

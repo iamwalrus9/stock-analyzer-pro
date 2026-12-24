@@ -57,7 +57,9 @@ class Dashboard(unittest.TestCase):
     def test_auto_ev(self, *_):
         app = AppTest.from_file("app.py", default_timeout=30).run()
         self.assertFalse(app.exception)
-        self.assertEqual(app.metric[1].value, "50,000.0")
+        self.assertEqual(app.metric[1].value, "5.00")
+        self.assertIn("조 원", app.metric[1].label)
         before = app.metric[-1].value
         app.number_input[0].set_value(200000).run()
         self.assertNotEqual(before, app.metric[-1].value)
+

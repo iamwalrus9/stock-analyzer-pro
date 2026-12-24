@@ -12,6 +12,10 @@ from ranking import FACTORS, evaluate
 from refresh import current, pulse, show_updates
 from screen_ui import snapshot, render
 from watchlist import favorites
+from company_search import search_label
+from search_history import history_panel, mark_visit
+from strategy_backtest import render_backtest
+from display_units import financial_display, money_scale, table_unit
 from accounts import account_panel, cloud_favorites, save_weights
 
 ROOT = Path(__file__).resolve().parent / "financial_data"
@@ -72,11 +76,12 @@ def main():
 
     codes = list(directory)
     code = left.selectbox(t("기업 검색", "Company", "Doanh nghiệp"), codes,
-                          key="company", index=codes.index("005930"), format_func=lambda k: f"{k} · {name(k)}")
+                          key="company", index=codes.index("005930"), format_func=lambda k: search_label(k, directory), on_change=mark_visit)
     st.caption(f"KIND + Nasdaq Trader · {len(codes):,} · {markets.listing_date()}")
-    mode = st.radio(t("화면","View","Trang"), [0,1], horizontal=True, label_visibility="collapsed",
+    mode = st.radio(t("화면","View","Trang"), [0,1,2], horizontal=True, label_visibility="collapsed",
                     format_func=lambda x: [t("기업 분석","Company analysis","Phân tích"),
-                                           t("스크리너 · 랭킹","Screener & ranking","Lọc và xếp hạng")][x],
+                                           t("스크리너 · 랭킹","Screener & ranking","Lọc và xếp hạng"),
+                                           t("백테스트","Backtest","Kiểm định")][x],
                     key="view")
     labels = [t("수익성","Profitability","Khả năng sinh lời"),
               t("성장성","Growth","Tăng trưởng"),
@@ -97,6 +102,10 @@ def main():
         cloud_favorites(t, code, mode==0, lambda k: name(k) if k in directory else k)
     else:
         favorites(t, code, name(code), mode == 0)
+    history_panel(t, code, name(code))
+    if mode == 2:
+        render_backtest(t, code, name(code), markets.yahoo_symbol(code, directory[code][1]))
+        return
     universe, failures, window = current(snapshot())
     pulse(window)
     show_updates(universe,t)
@@ -166,7 +175,8 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
     automatic = 0
     try:
         raw, fetched = markets.enterprise(symbol, currency)
-        ev_col.metric(f"EV · {unit}", f"{raw/divisor:,.1f}")
+        display_scale, display_unit = money_scale(abs(raw), kr, t)
+        ev_col.metric(f"EV · {display_unit}", f"{raw/display_scale:,.2f}")
         ev_col.caption("Yahoo Finance · " + t("조회", "Fetched", "Truy xuất") + " " + fetched)
         automatic = max(raw/divisor, 0)
     except Exception:
@@ -176,7 +186,8 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
             if not np.isfinite(raw):
                 raise ValueError()
             automatic = max(raw/divisor, 0)
-            ev_col.metric(f"EV · {unit}", f"{raw/divisor:,.1f}")
+            display_scale, display_unit = money_scale(abs(raw), kr, t)
+            ev_col.metric(f"EV · {display_unit}", f"{raw/display_scale:,.2f}")
             ev_col.caption("TradingView · " + alt["checked"])
         except Exception:
             ev_col.warning(t("시장 EV 없음", "EV unavailable", "Không có EV"))
@@ -266,14 +277,16 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
         st.write(t("할인율 = 1 − 비교 EV / 추정 EV. 할인율 0%는 50점, ±50%는 100점과 0점입니다. 가정에 따른 시나리오이며 투자 추천이 아닙니다.",
                    "Discount = 1 − reference EV / estimated EV. Zero scores 50, +50% scores 100 and −50% scores 0, capped at both ends. Illustrative only.",
                    "Chiết khấu = 1 − EV tham chiếu / EV ước tính. 0% được 50 điểm, +50% được 100 và −50% được 0. Chỉ mang tính minh họa."))
-    st.subheader(t("연간 실적","Annual results","Kết quả năm") + f" · {unit}")
-    table = data.set_index("year")[["revenue","operating","profit"]] / divisor
+    st.subheader(t("연간 실적","Annual results","Kết quả năm"))
+    table, table_units, decimals = financial_display(data.set_index("year")[["revenue","operating","profit"]], kr, t)
     table.columns = [t("매출","Revenue","Doanh thu"), t("영업이익","Operating profit","Lợi nhuận hoạt động"),
                      t("순이익","Net income","Lợi nhuận ròng")]
     table.index.name = t("연도","Year","Năm")
-    st.dataframe(table.iloc[::-1].round(1), width="stretch")
+    table_unit(t, table_units)
+    st.dataframe(table.iloc[::-1], width="stretch", column_config={c:st.column_config.NumberColumn(format=f"%.{decimals}f") for c in table.columns})
     st.download_button(t("원본 CSV","Source CSV","CSV gốc"), path.read_bytes() if local else data.to_csv(index=False).encode("utf-8-sig"), path.name)
 
 
 if __name__ == "__main__":
     main()
+

@@ -5,10 +5,17 @@ Python 3.10+ 환경에서 다음 명령으로 실행합니다.
 ```sh
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
-python -m unittest test_dashboard test_ranking test_unified test_sync test_recovery
+python -m unittest discover
+node --test test_search_history.mjs backend/retry.test.mjs
 ```
 
-app_v16.py도 같은 화면을 실행합니다. 기존 스캐너와 백테스트는 streamlit run legacy_app.py 로 실행합니다.
+app_v16.py도 같은 화면을 실행합니다. 새 백테스트는 화면 메뉴에서 실행하며 기존 스캐너 및 추가 연구 도구는 streamlit run legacy_app.py 로 유지합니다.
+
+## 검색 · 표시 · 기술적 연구
+- 모든 목록은 시장 코드와 원본 이름으로 검색하며 주요 종목은 한글·영문 별칭도 표시합니다. 전체 종목의 영문/한글 번역 목록은 아직 제공하지 않습니다.
+- 최근 분석 기록은 현재 브라우저에 중복 없이 최대 100개 저장합니다. 계정 동기화 대상이 아니며 삭제할 수 있습니다. URL에 기록을 넣지 않습니다.
+- 연간 재무표 화면은 조/억 원 또는 십억/백만 달러 단위로 자동 변환하며 우측 상단 단위를 표시합니다. 모델과 원본 CSV는 변환하지 않습니다.
+- A/B/C 가격 전략을 각 21/63/126/252 거래일 보유로 최대 10년 검증합니다. 완료 주·월봉, 다음 시가, 편도 비용, 미청산 평가를 적용합니다. 첫 구간의 지표 준비를 위해 최대 약 3년의 추가 가격을 조회합니다. 당시 시점 재무자료가 없으므로 우량주 재무 필터를 과거에 적용하지 않습니다. 상장 이력이 짧으면 실제 구간을 표시합니다.
 
 financial_data/*.csv의 OpenDART 결산 자료를 종목과 수정 시각별로 캐시합니다. 그 외 종목은 Yahoo Finance 연간 자료(6시간 캐시)를 조회하며 총매출 누락 시 영업수익을 사용합니다. 평가 설정은 세션용입니다.
 
@@ -69,3 +76,4 @@ GitHub 저장소의 루트에 `legacy_app.py`, `scanner.py`, `requirements.txt`,
 5. 전략 조건을 바꾸면 다시 스캔해야 합니다.
 
 **주의:** 순위 점수는 현재 조건 충족 정도에 대한 설명용 휴리스틱입니다. 미래 수익률 예측이나 투자 추천이 아닙니다. 고정 종목 목록은 생존자 편향이 있으므로 후속 단계에서 당시 시점의 구성 종목으로 재검증해야 합니다.
+
