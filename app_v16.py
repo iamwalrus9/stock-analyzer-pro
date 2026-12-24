@@ -16,8 +16,9 @@ from company_search import search_label
 from search_history import history_panel, mark_visit
 from strategy_backtest import render_backtest
 from display_units import financial_display, money_scale, table_unit
-from eligibility import gate_frame
+from eligibility import FINANCE, gate_frame
 from accounts import account_panel, cloud_favorites, save_weights
+from value_line import render_value_line, recent_quote, positive
 
 ROOT = Path(__file__).resolve().parent / "financial_data"
 NAMES = {"005930": ("삼성전자", "Samsung Electronics"),
@@ -58,13 +59,14 @@ def main():
     .track{background:#97a9af33;border-radius:8px;margin:5px 0 16px}
     .track div{height:7px;border-radius:8px;background:#11a68b}
     /* This chart is presentation-only: allow page scrolling through it. */
-    .st-key-ev_scenario_chart{touch-action:pan-y}
-    .st-key-ev_scenario_chart [data-testid="stPlotlyChart"]{
+    .st-key-ev_scenario_chart,.st-key-msq_value_chart{touch-action:pan-y}
+    .st-key-ev_scenario_chart [data-testid="stPlotlyChart"],
+    .st-key-msq_value_chart [data-testid="stPlotlyChart"]{
         pointer-events:none;user-select:none;-webkit-user-select:none;
     }
     @media(max-width:640px){.block-container{padding:3.6rem 1rem 2rem}
     .hero{padding:16px}.hero section{width:100%}}
-    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v16.8</span></div>""", unsafe_allow_html=True)
+    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v16.9</span></div>""", unsafe_allow_html=True)
     left, right = st.columns([2, 1])
     languages = ["한국어", "English", "Tiếng Việt"]
     lang = languages.index(right.selectbox("Language", languages))
@@ -85,7 +87,7 @@ def main():
                           key="company", index=codes.index("005930"), format_func=lambda k: search_label(k, directory), on_change=mark_visit)
     st.caption(f"KIND + Nasdaq Trader · {len(codes):,} · {markets.listing_date()}")
     mode = st.radio(t("화면","View","Trang"), [0,1,2], horizontal=True, label_visibility="collapsed",
-                    format_func=lambda x: [t("기업 분석","Company analysis","Phân tích"),
+                    format_func=lambda x: [t("가치평가","Valuation","Định giá"),
                                            t("스크리너 · 랭킹","Screener & ranking","Lọc và xếp hạng"),
                                            t("백테스트","Backtest","Kiểm định")][x],
                     key="view")
@@ -104,18 +106,22 @@ def main():
             st.session_state.setdefault(key, DEFAULT_WEIGHTS[key])
             weights[key] = st.slider(label, 0, 100, key=key,on_change=save_weights)
 
-    if "_token" in st.session_state:
-        cloud_favorites(t, code, mode==0, lambda k: name(k) if k in directory else k)
-    else:
-        favorites(t, code, name(code), mode == 0)
-    history_panel(t, code, name(code))
+    def saved_panels():
+        if "_token" in st.session_state:
+            cloud_favorites(t, code, mode==0, lambda k: name(k) if k in directory else k)
+        else:
+            favorites(t, code, name(code), mode == 0)
+        history_panel(t, code, name(code))
+    if mode:
+        saved_panels()
     if mode == 2:
         render_backtest(t, code, name(code), markets.yahoo_symbol(code, directory[code][1]))
         return
     universe, failures, window = current(snapshot())
     pulse(window)
-    show_updates(universe,t)
-    if failures:
+    if mode:
+        show_updates(universe,t)
+    if failures and mode:
         st.warning(", ".join(failures) + " · " + t("조회 실패로 저장 자료 표시",
                     "Refresh failed, showing saved data", "Lỗi cập nhật, dùng dữ liệu đã lưu"))
     if mode:
@@ -131,41 +137,47 @@ def main():
     else:
         reviewed = evaluate(selected_data, weights, multiple)
     row = None if reviewed.empty else reviewed.iloc[0]
-    def fmt(field, suffix=""):
-        return "—" if row is None or pd.isna(row[field]) else f"{row[field]:.2f}{suffix}"
-    st.markdown(f"""<div class="hero"><section><small>{code}</small>
-    <strong>{escape(name(code))}</strong></section>
-    <div><small>{t("종합 점수","Score","Điểm")}</small><strong>{fmt("score")}</strong></div>
-    <div><small>{t("품질","Quality","Chất lượng")}</small><strong>{fmt("quality")}</strong></div>
-    <div><small>{t("할인율","Discount","Chiết khấu")}</small><strong>{fmt("discount","%")}</strong></div></div>""",
-                unsafe_allow_html=True)
-    if row is None or pd.isna(row.score):
-        st.caption(t("평가 조건 또는 데이터 충족률 미달", "Insufficient coverage or ineligible instrument",
-                     "Thiếu dữ liệu hoặc không đủ điều kiện"))
-    else:
-        st.caption(f"FY {int(row.fy)} · EV / {t('영업이익','operating income','LN hoạt động')} "
-                   + fmt("multiple","×") + " · " + t("랭킹과 동일 기준", "Same basis as ranking",
-                                                   "Cùng cơ sở với bảng xếp hạng"))
-    gate_labels={
-        "pass":t("재무 기준 통과","Financial screen passed","Đạt tiêu chí tài chính"),
-        "missing":t("재무 검증 자료 부족","Financial verification incomplete","Thiếu dữ liệu xác minh"),
-        "finance":t("금융주 별도 평가 대상","Separate financial-sector assessment","Đánh giá riêng ngành tài chính"),
-        "market_cap":t("시가총액 미달","Market cap below minimum","Vốn hóa dưới ngưỡng"),
-        "roe":t("ROE 미달","ROE below minimum","ROE dưới ngưỡng"),
-        "debt":t("부채비율 기준 미달","Debt/equity above limit","Nợ/vốn vượt giới hạn"),
-        "operating_loss":t("영업이익 적자 또는 0","Nonpositive operating income","Lợi nhuận hoạt động không dương"),
-        "instrument":t("비대상 증권","Excluded instrument","Công cụ bị loại"),
-        "halted":t("거래정지","Halted","Tạm ngừng"),
-        "earnings":t("수익성 요건 미달","Earnings requirements not met","Không đạt yêu cầu lợi nhuận"),
-    }
-    st.caption(gate_labels.get(gate,gate_labels["missing"]))
+    def score_summary():
+        def fmt(field, suffix=""):
+            return "—" if row is None or pd.isna(row[field]) else f"{row[field]:.2f}{suffix}"
+        st.markdown(f"""<div class="hero"><section><small>{code}</small>
+        <strong>{escape(name(code))}</strong></section>
+        <div><small>{t("종합 점수","Score","Điểm")}</small><strong>{fmt("score")}</strong></div>
+        <div><small>{t("품질","Quality","Chất lượng")}</small><strong>{fmt("quality")}</strong></div>
+        <div><small>{t("할인율","Discount","Chiết khấu")}</small><strong>{fmt("discount","%")}</strong></div></div>""",
+                    unsafe_allow_html=True)
+        if row is None or pd.isna(row.score):
+            st.caption(t("평가 조건 또는 데이터 충족률 미달", "Insufficient coverage or ineligible instrument",
+                         "Thiếu dữ liệu hoặc không đủ điều kiện"))
+        else:
+            st.caption(f"FY {int(row.fy)} · EV / {t('영업이익','operating income','LN hoạt động')} "
+                       + fmt("multiple","×") + " · " + t("랭킹과 동일 기준", "Same basis as ranking",
+                                                       "Cùng cơ sở với bảng xếp hạng"))
+        gate_labels={
+            "pass":t("재무 기준 통과","Financial screen passed","Đạt tiêu chí tài chính"),
+            "missing":t("재무 검증 자료 부족","Financial verification incomplete","Thiếu dữ liệu xác minh"),
+            "finance":t("금융주 별도 평가 대상","Separate financial-sector assessment","Đánh giá riêng ngành tài chính"),
+            "market_cap":t("시가총액 미달","Market cap below minimum","Vốn hóa dưới ngưỡng"),
+            "roe":t("ROE 미달","ROE below minimum","ROE dưới ngưỡng"),
+            "debt":t("부채비율 기준 미달","Debt/equity above limit","Nợ/vốn vượt giới hạn"),
+            "operating_loss":t("영업이익 적자 또는 0","Nonpositive operating income","Lợi nhuận hoạt động không dương"),
+            "instrument":t("비대상 증권","Excluded instrument","Công cụ bị loại"),
+            "halted":t("거래정지","Halted","Tạm ngừng"),
+            "earnings":t("수익성 요건 미달","Earnings requirements not met","Không đạt yêu cầu lợi nhuận"),
+        }
+        st.caption(gate_labels.get(gate,gate_labels["missing"]))
     scores = {k: np.nan if row is None else row[k] for k in DEFAULT_WEIGHTS}
     dashboard(code, scores, markets.yahoo_symbol(code, directory[code][1]), t,
-              labels, weights, multiple)
+              labels, weights, multiple, name(code), gate, score_summary)
+    saved_panels()
+    show_updates(universe,t)
+    if failures:
+        st.warning(", ".join(failures) + " · " + t("조회 실패로 저장 자료 표시",
+                    "Refresh failed, showing saved data", "Lỗi cập nhật, dùng dữ liệu đã lưu"))
 
 
 @st.fragment(run_every=60)
-def dashboard(code, scores, symbol, t, labels, weights, multiple):
+def dashboard(code, scores, symbol, t, labels, weights, multiple, company_name, gate, score_summary):
     kr = "." in symbol
     currency = "KRW" if kr else "USD"
     divisor = UNIT if kr else 1e6
@@ -173,7 +185,12 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
     from ranking import NON_EQUITY
     import re
     other = not kr and re.search(NON_EQUITY, markets.listings()[code][0], re.I)
+    value_slot=st.container()
+    score_summary()
     price_col, ev_col = st.columns(2)
+    price=traded=None
+    anchor=None
+    source=None
     try:
         try:
             price, traded, source = markets.quote(symbol, currency)
@@ -191,13 +208,16 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
     except Exception:
         price_col.warning(t("시세 없음", "Quote unavailable", "Không có giá"))
     if other:
+        with value_slot:
+            render_value_line(t,company_name,pd.DataFrame(),multiple,None,None,None,
+                              pd.Series(dtype=float),currency,"—","instrument")
         st.info(t("권리증권 등에는 발행사 EV와 점수를 적용하지 않습니다.",
                   "Issuer EV and scores are not applied to this instrument.",
                   "Không áp dụng EV và điểm của tổ chức phát hành cho mã này."))
         return
     automatic = 0
     try:
-        raw, fetched = markets.enterprise(symbol, currency)
+        raw, fetched, anchor = markets.enterprise(symbol, currency, include_anchor=True)
         display_scale, display_unit = money_scale(abs(raw), kr, t)
         ev_col.metric(f"EV · {display_unit}", f"{raw/display_scale:,.2f}")
         ev_col.caption("Yahoo Finance · " + t("조회", "Fetched", "Truy xuất") + " " + fetched)
@@ -209,6 +229,9 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
             if not np.isfinite(raw):
                 raise ValueError()
             automatic = max(raw/divisor, 0)
+            anchor=dict(ev=raw,cap=alt.get("cap"),price=alt.get("price"),
+                        traded=pd.Timestamp(alt["bar"],unit="s",tz="UTC").isoformat(),
+                        source="TradingView",sector=alt.get("sector"))
             display_scale, display_unit = money_scale(abs(raw), kr, t)
             ev_col.metric(f"EV · {display_unit}", f"{raw/display_scale:,.2f}")
             ev_col.caption("TradingView · " + alt["checked"])
@@ -220,6 +243,46 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
     path = ROOT / (code + ".csv")
     local = path.is_file()
     source_fy = "OpenDART" if local else "Yahoo Finance"
+    def show_line(annual):
+        now=pd.Timestamp.now(tz="UTC")
+        reference=anchor
+        # If market-cap data lack a timestamp, do not manufacture freshness.
+        # A separately verified identical quote may establish the reference date.
+        if reference and not reference.get("traded") and recent_quote(price,traded,now):
+            try:
+                if abs(float(reference["price"])/price-1)<1e-6:
+                    reference=dict(reference,traded=traded)
+            except (TypeError,ValueError,KeyError,ZeroDivisionError):
+                pass
+        # Prefer one internally consistent market-cap / EV / quote tuple.
+        # If Yahoo lacks a field, try the already-cached alternate source.
+        if reference and (not positive(reference.get("cap")) or
+                          not recent_quote(reference.get("price"),reference.get("traded"),now)):
+            try:
+                alt=markets.supplement(code,currency)
+                candidate=dict(ev=float(alt["ev"]),cap=alt.get("cap"),price=alt.get("price"),
+                    traded=pd.Timestamp(alt["bar"],unit="s",tz="UTC").isoformat(),
+                    source="TradingView",sector=alt.get("sector"))
+                if np.isfinite(candidate["ev"]) and positive(candidate["cap"]) and recent_quote(candidate["price"],candidate["traded"],now):
+                    reference=candidate
+            except Exception:
+                pass
+        line_price, line_traded=price,traded
+        if reference and not recent_quote(line_price,line_traded,now):
+            line_price,line_traded=reference.get("price"),reference.get("traded")
+        line_gate="halted" if source=="NAVER HALTED" else gate
+        if reference and str(reference.get("sector","")).strip().casefold() in FINANCE:
+            line_gate="finance"
+        history=pd.Series(dtype=float)
+        if line_gate not in ("finance","instrument") and (line_price is not None or reference):
+            try:
+                history=markets.value_price_history(symbol,currency)
+            except Exception:
+                pass
+        with value_slot:
+            render_value_line(t,company_name,annual,multiple,reference,line_price,line_traded,
+                              history,currency,source_fy,line_gate,now)
+
     try:
         if local:
             data = load_company(path, path.stat().st_mtime_ns)
@@ -235,10 +298,12 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple):
                                       "equity": np.nan, "total_equity": np.nan, "liabilities": np.nan}])
                 source_fy = "TradingView"
     except Exception:
+        show_line(pd.DataFrame())
         st.warning(t("동일 통화의 연간 재무자료를 불러올 수 없습니다.",
                      "Annual data unavailable in this currency.",
                      "Không có dữ liệu năm cùng đơn vị tiền tệ."))
         return
+    show_line(data)
     manual = st.number_input(t("비교 EV 직접 입력 (0 = 자동)",
                                    "Override EV (0 = auto)",
                                    "Nhập EV (0 = tự động)") + f" · {unit}",
