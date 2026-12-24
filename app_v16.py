@@ -96,7 +96,7 @@ def main():
     .st-key-bottom_nav label[data-baseweb="radio"]{font-size:12px;line-height:1.2}
     .st-key-bottom_nav label[data-baseweb="radio"] p{font-size:12px}
     }
-    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.0</span></div>""", unsafe_allow_html=True)
+    </style><div class="brand">◩ &nbsp;MyStockQuant <span style="font-size:.7em;font-weight:500;opacity:.75">v17.1</span></div>""", unsafe_allow_html=True)
     languages=["한국어","English","Tiếng Việt"]
     _,lang_col=st.columns([3,1])
     lang=languages.index(lang_col.selectbox("Language",languages,key="language",label_visibility="collapsed"))
