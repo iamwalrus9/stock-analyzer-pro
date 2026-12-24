@@ -41,6 +41,20 @@ class TechScan(unittest.TestCase):
         positive=agg[agg.trades.gt(0)]
         np.testing.assert_allclose(positive.winrate,100*positive.wins/positive.trades)
 
+    def test_all_tracks_single_download(self):
+        idx=pd.bdate_range("2012-01-01","2025-12-19")
+        x=np.arange(len(idx)); price=100+.02*x+10*np.sin(x/11)
+        frame=pd.DataFrame({"Open":price,"High":price+1,"Low":price-1,"Close":price},index=idx)
+        candidates=pd.DataFrame([("A","A","US","Alpha"),("B","B","US","Beta")],columns=["code","symbol","market","name"])
+        raw=pd.concat({"A":frame,"B":frame.loc["2015-01-01":]},axis=1)
+        fetch=Mock(return_value=raw)
+        data,errors,retries=batch_research(candidates,"all",15,fetch=fetch,now=pd.Timestamp("2025-12-20"))
+        self.assertEqual(fetch.call_count,1)
+        self.assertEqual(set(data.track),{"short","mid","long"})
+        self.assertEqual(set(data[data.code.eq("B")].track),{"short"})
+        self.assertEqual(set(errors.track),{"mid","long"})
+        self.assertEqual(retries,0)
+
     def test_research_ui_three_tracks(self):
         from unittest.mock import patch
         from streamlit.testing.v1 import AppTest
@@ -56,6 +70,7 @@ render_track_research(lambda k,e,v:k,d,(("US","2026-12-24"),))''',default_timeou
             self.assertFalse(app.exception)
             self.assertEqual(len(app.dataframe[0].value),6)
             app.radio(key="research_track").set_value("long").run()
-            app.button(key="run_batch_research").click().run()
             self.assertFalse(app.exception)
+            self.assertEqual(len(app.dataframe[0].value),9)
+            app.radio(key="research_track").set_value("mid").run()
             self.assertEqual(len(app.dataframe[0].value),9)
