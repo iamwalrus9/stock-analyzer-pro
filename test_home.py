@@ -27,11 +27,16 @@ class LandingPage(unittest.TestCase):
         self.assertEqual(a.radio(key="view").value,4)
         self.assertIsNone(a.selectbox(key="company").value)
         self.assertEqual(len(a.table),2)
+        captions=[x.value for x in a.caption]
+        self.assertIn("27종목 · 기준일 2026-12-24 · 편도 비용 0.15%",captions)
+        self.assertIn("54종목 · 기준일 2026-12-24 · 편도 비용 0.15%",captions)
+        self.assertFalse(any("bound method" in text or "dtype:" in text for text in captions))
         for call in mocks[0:3]+mocks[4:6]:
             call.assert_not_called()
         for language in ("English","Tiếng Việt","한국어"):
             a.selectbox(key="language").select(language).run()
             self.assertFalse(a.exception)
+            self.assertFalse(any("bound method" in x.value for x in a.caption))
         a.selectbox(key="company").select("035420").run()
         self.assertEqual(a.radio(key="view").value,0)
         self.assertTrue(a.session_state["_history_event"])
@@ -43,3 +48,6 @@ class LandingPage(unittest.TestCase):
         self.assertEqual(a.radio(key="backtest_view").value,"batch")
         self.assertFalse(a.exception)
         self.assertTrue(any("전체 전략 연구" in h.value for h in a.subheader))
+        captions=[x.value for x in a.caption]
+        self.assertTrue(any(x.startswith("2026-12-24 · ") for x in captions))
+        self.assertFalse(any("bound method" in text or "dtype:" in text for text in captions))
