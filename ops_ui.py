@@ -62,7 +62,7 @@ def render_ops(t):
             else:
                 st.error(t("접근할 수 없습니다.","Access denied.","Không có quyền truy cập."))
         return
-    st.caption("MyStockQuant v17.7")
+    st.caption("MyStockQuant v17.8")
     st.subheader(t("저장 및 동기화","Storage & sync","Lưu trữ và đồng bộ"))
     st.write(t("게스트 관심종목과 최근 분석 100개는 브라우저 로컬에 저장됩니다. 로그인 관심종목·가중치·배수는 계정 저장소에 동기화됩니다(1분마다 변경 확인). 최근 분석은 로그인 후에도 로컬 저장입니다.",
                "Guest favorites and 100 recent analyses are browser-local. Signed-in favorites, weights and multiple sync to the account (checked every minute). History remains local.",

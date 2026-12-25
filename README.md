@@ -263,3 +263,9 @@ extracted from the original fixed-candidate long/full/A per-stock results:
 aggregate; the full constituent table is available to authenticated members
 and operators. Historical candidate selection is not point-in-time and
 must not be presented as a valuation-line performance claim.
+
+### v17.8 — Plain-language valuation labels
+
+Korean UI labels use 저평가율 (EV discount percentage) and 저평가 점수
+(0–100 valuation score) instead of 할인율 / 가치 여유율. The shared EV
+calculation, model weights, ranking, filters, and saved state are unchanged.

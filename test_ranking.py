@@ -57,7 +57,7 @@ class Screening(unittest.TestCase):
             preview=app.dataframe[0].value
             self.assertEqual(len(preview),5)
             self.assertEqual(preview["순위"].tolist(),[1,2,3,4,5])
-            self.assertEqual(list(preview.columns),["순위","기업","점수","할인율 %","시총 (억 원)"])
+            self.assertEqual(list(preview.columns),["순위","기업","점수","저평가율 %","시총 (억 원)"])
             self.assertFalse(app.get("download_button"))
             self.assertFalse(any(w.key=="show_rank_factors" for w in app.checkbox))
             self.assertFalse(any(w.key=="growth" for w in app.slider))

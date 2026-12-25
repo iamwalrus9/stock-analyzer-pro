@@ -53,7 +53,7 @@ def render(t, labels, weights, target, data, page="ranking", member=False):
         market=cols[0].selectbox(t("시장","Market","Thị trường"),["ALL","KR","US"],
                     index=saved_market,format_func=lambda k:market_name(t,k),key="filter_market")
         quality=cols[1].slider(t("최소 품질 점수","Minimum quality","Chất lượng tối thiểu"),0,100,saved_quality,key="filter_quality")
-        discount=cols[2].slider(t("최소 할인율 (%)","Minimum discount (%)","Chiết khấu tối thiểu (%)"),0,100,saved_discount,key="filter_discount")
+        discount=cols[2].slider(t("최소 저평가율 (%)","Minimum EV discount (%)","Chiết khấu EV tối thiểu (%)"),0,100,saved_discount,key="filter_discount")
         st.session_state.filters=({"KR":1,"US":2}.get(market,0),quality,discount)
     else:
         saved=st.session_state.get("_rank_country","KR")
@@ -111,7 +111,7 @@ def render(t, labels, weights, target, data, page="ranking", member=False):
     keys = ["code","name","market","score","quality","discount","cap_krw","roe_pct","debt_pct","multiple","fy",*FACTORS,"valuation"]
     titles = [t("코드","Code","Mã"),t("기업","Company","Doanh nghiệp"),
               t("시장","Market","Thị trường"),t("종합","Score","Điểm"),
-              t("품질","Quality","Chất lượng"),t("할인율 %","Discount %","Chiết khấu %"),
+              t("품질","Quality","Chất lượng"),t("저평가율 %","EV discount %","Chiết khấu EV %"),
               t("시총 (원 환산)","Cap (KRW equivalent)","Vốn hóa (quy đổi KRW)"),"ROE %",t("부채비율 %","Debt/equity %","Nợ/vốn %"),
               t("EV/영업이익","EV/operating income","EV/LN hoạt động"),"FY",*labels]
     raw_table = result[keys].copy()
@@ -188,7 +188,7 @@ def render_ranking(t,result,member,labels):
         rank_label=t("순위","Rank","Hạng")
         company=t("기업","Company","Doanh nghiệp")
         score=t("점수","Score","Điểm")
-        discount=t("할인율 %","Discount %","Chiết khấu %")
+        discount=t("저평가율 %","EV discount %","Chiết khấu EV %")
         cap=t("시총 (억 원)","Cap (100m KRW)","Vốn hóa (100 triệu KRW)")
         small=t("소형주","Small-cap","Vốn hóa nhỏ")
         table=pd.DataFrame({

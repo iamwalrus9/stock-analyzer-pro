@@ -177,7 +177,7 @@ def main():
               t("성장성","Growth","Tăng trưởng"),
               t("재무 건전성","Financial strength","Sức khỏe tài chính"),
               t("안정성","Stability","Ổn định"),
-              t("가치 여유율","EV discount","Chiết khấu EV")]
+              t("저평가 점수","EV discount score","Điểm chiết khấu EV")]
     if mode in (1,3) and not member:
         # Detach widget state so guest preferences survive navigation.
         for key,default in DEFAULT_WEIGHTS.items():
@@ -258,7 +258,7 @@ def main():
         <strong>{escape(name(code))}</strong></section>
         <div><small>{t("종합 점수","Score","Điểm")}</small><strong>{fmt("score")}</strong></div>
         <div><small>{t("품질","Quality","Chất lượng")}</small><strong>{fmt("quality")}</strong></div>
-        <div><small>{t("할인율","Discount","Chiết khấu")}</small><strong>{fmt("discount","%")}</strong></div></div>""",
+        <div><small>{t("저평가율","EV discount","Chiết khấu EV")}</small><strong>{fmt("discount","%")}</strong></div></div>""",
                     unsafe_allow_html=True)
         if row is None or pd.isna(row.score):
             st.caption(t("평가 조건 또는 데이터 충족률 미달", "Insufficient coverage or ineligible instrument",
@@ -433,7 +433,7 @@ def dashboard(code, scores, symbol, t, labels, weights, multiple, company_name, 
     if np.isfinite(latest):
         st.write(t("시나리오 추정 EV","Scenario EV","EV kịch bản") + f" · {latest*divisor/chart_scale:,.2f} {chart_unit}")
         if market:
-            st.metric(t("시나리오 할인율","Scenario discount","Chiết khấu kịch bản"),
+            st.metric(t("시나리오 저평가율","Scenario EV discount","Chiết khấu EV kịch bản"),
                       f"{1-market/latest:.1%}")
 
     chart, factors = st.columns([2, 1], gap="large")
