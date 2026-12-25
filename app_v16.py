@@ -133,11 +133,13 @@ def main():
         return directory[code][0]
 
     pages={4:t("홈","Home","Trang chủ"),0:t("가치평가","Valuation","Định giá"),
-           1:t("랭킹","Ranking","Xếp hạng"),3:t("스크리너","Screener","Bộ lọc"),
+           1:t("랭킹","Ranking","Xếp hạng"),
            2:t("백테스트","Backtest","Kiểm định")}
     st.session_state.setdefault("view",4)
+    if st.session_state.get("view")==3:
+        st.session_state.view=1  # migrate sessions from the former screener tab
     with st.container(key="bottom_nav"):
-        mode=st.segmented_control(t("페이지","Page","Trang"),[4,0,1,3,2],required=True,
+        mode=st.segmented_control(t("페이지","Page","Trang"),[4,0,1,2],required=True,
                       label_visibility="collapsed",format_func=pages.get,key="view",width="stretch",wrap=False)
 
     def pick_company():
@@ -151,7 +153,7 @@ def main():
             st.session_state.view=0
     if mode==4:
         intro(t)
-    if mode in (1,3):
+    if mode==1:
         # Ranking/screening do not need a duplicate stock search. Preserve the
         # selected stock explicitly while its widget is not rendered.
         code=st.session_state.get("company")
@@ -178,7 +180,7 @@ def main():
               t("재무 건전성","Financial strength","Sức khỏe tài chính"),
               t("안정성","Stability","Ổn định"),
               t("저평가 점수","EV discount score","Điểm chiết khấu EV")]
-    if mode in (1,3) and not member:
+    if mode==1 and not member:
         # Detach widget state so guest preferences survive navigation.
         for key,default in DEFAULT_WEIGHTS.items():
             st.session_state[key]=st.session_state.get(key,default)
@@ -224,11 +226,8 @@ def main():
                   "Chọn doanh nghiệp để xem định giá 10 năm."))
         saved_panels()
         return
-    if not member and mode in (2,3):
-        if mode==2:
-            render_research(t,weights,multiple,pd.DataFrame(),member=False)
-        else:
-            render(t,labels,weights,multiple,pd.DataFrame(),page="screen",member=False)
+    if not member and mode==2:
+        render_research(t,weights,multiple,pd.DataFrame(),member=False)
         saved_panels()
         return
     universe, failures, window = current(snapshot())
@@ -238,7 +237,7 @@ def main():
         if mode==2:
             render_research(t,weights,multiple,universe,member=member)
         else:
-            render(t,labels,weights,multiple,universe,page="screen" if mode==3 else "ranking",member=member)
+            render(t,labels,weights,multiple,universe,member=member)
         saved_panels()
         return
     selected_data=gate_frame(universe[universe.code == code])

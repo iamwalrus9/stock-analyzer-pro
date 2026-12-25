@@ -33,7 +33,7 @@ class OperatorUI(unittest.TestCase):
     @patch("refresh.job_status",return_value={})
     def test_public_ranking_never_fetches_status(self,status,*_):
         app=AppTest.from_file("app.py",default_timeout=30).run()
-        for mode in (1,3):
+        for mode in (1,):
             app.segmented_control(key="view").set_value(mode).run()
             self.assertFalse(app.exception)
             captions=" ".join(x.value for x in app.caption)
@@ -65,7 +65,7 @@ class OperatorUI(unittest.TestCase):
             current.assert_not_called()
             job.assert_not_called()
             self.assertTrue(any("저장 및 동기화" in x.value for x in app.subheader))
-            self.assertTrue(any("v17.8" in x.value for x in app.caption))
+            self.assertTrue(any("v17.9" in x.value for x in app.caption))
             app.button(key="ops_check").click().run()
             current.assert_called_once()
             job.assert_called_once()

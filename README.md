@@ -269,3 +269,21 @@ must not be presented as a valuation-line performance claim.
 Korean UI labels use 저평가율 (EV discount percentage) and 저평가 점수
 (0–100 valuation score) instead of 할인율 / 가치 여유율. The shared EV
 calculation, model weights, ranking, filters, and saved state are unchanged.
+
+### v17.9 — Score cohort / unified ranking
+
+Home uses the fixed 80-point cutoff on the original 2026-12-24 score snapshot
+(default weights, target 10×); 26 of 121 candidates meet it and 15 of those
+have completed long-price-history research (7 KR, 8 US). Their A-strategy
+closed-trade means are 32.0% at 252 sessions (74 trades, 46 wins) and 56.0% at
+504 (44 trades, 32 wins). The scores are **not** point-in-time entry scores:
+this retrospective selection is biased, not validated evidence of the score
+or valuation line's forward performance. The original 81-stock aggregate
+is retained in detailed research. `research_scores.csv` preserves all 121
+original candidate scores; it is joined by market/code to the actual trades.
+
+Removed the separate screener navigation item; ranking now has member-only
+advanced quality, undervaluation, size and minimum-score filters, the A/B/C
+signal scan and audit/CSV sections. Guest preview remains fixed to five rows
+per market. Existing screening sessions migrate to ranking. No financial
+eligibility or scoring formula changes.
