@@ -1,0 +1,101 @@
+name,cik,ticker,sic,status
+Avery Dennison Corp.,8818,AVY,2670,ready
+LyondellBasell Industries NV Class A,,,,historical_identity_missing
+Genuine Parts Co.,40987,GPC,5013,ready
+CMS Energy Corp.,811156,,4931,price_identity_missing
+Chevron Corp.,93410,CVX,2911,ready
+AES Corp.,874761,,4991,price_identity_missing
+Cabot Oil & Gas Corp.,858470,,1311,price_identity_missing
+"AT&T, Inc.",732717,,4813,price_identity_missing
+Starbucks Corp.,829224,SBUX,5810,ready
+"Franklin Resources, Inc.",38777,,6282,finance_separate
+"Humana, Inc.",49071,,6324,finance_separate
+Raytheon Co.,1047122,,3812,price_identity_missing
+"L Brands, Inc.",,,,historical_identity_missing
+"Best Buy Co., Inc.",,,,historical_identity_missing
+Cerner Corp.,,,,historical_identity_missing
+Boeing Co.,12927,,3721,price_identity_missing
+"Omnicom Group, Inc.",29989,OMC,7311,ready
+Dun & Bradstreet Corp.,,,,historical_identity_missing
+"HCP, Inc. REIT",,,,finance_separate
+Costco Wholesale Corp.,,,,historical_identity_missing
+"Roper Technologies, Inc.",882835,ROP,3823,ready
+Federal Realty Investment Trust REIT,,,,finance_separate
+Allstate Corp.,899051,,6331,finance_separate
+Aon PLC,315293,,6411,finance_separate
+WestRock Co.,1636023,,2650,price_identity_missing
+"Host Hotels & Resorts, Inc. REIT",,,,finance_separate
+DTE Energy Co.,936340,,4911,price_identity_missing
+"AutoNation, Inc.",350698,AN,5500,ready
+CVS Health Corp.,64803,CVS,5912,ready
+LKQ Corp.,1065696,LKQ,5010,ready
+Clorox Co.,,,,historical_identity_missing
+Sysco Corp.,,,,historical_identity_missing
+"Level 3 Communications, Inc.",794323,,4813,price_identity_missing
+"Yum! Brands, Inc.",1041061,YUM,5812,ready
+"Activision Blizzard, Inc.",718877,,7372,price_identity_missing
+Murphy Oil Corp.,,,,historical_identity_missing
+Unum Group,5513,,6321,finance_separate
+News Corp. Class A,1564708,,2711,price_identity_missing
+"S&P Global, Inc.",64040,SPGI,7320,ready
+"Hartford Financial Services Group, Inc.",,,,historical_identity_missing
+"Aflac, Inc.",4977,,6321,finance_separate
+"CA, Inc.",356028,,7372,price_identity_missing
+"Regeneron Pharmaceuticals, Inc.",872589,REGN,2834,ready
+"Under Armour, Inc. Class C",1336917,,2300,price_identity_missing
+"Baxter International, Inc.",10456,BAX,3841,ready
+Mosaic Co.,1285785,MOS,2870,ready
+"Citizens Financial Group, Inc.",,,,historical_identity_missing
+"DENTSPLY SIRONA, Inc.",818479,XRAY,3843,ready
+Parker-Hannifin Corp.,76334,PH,3490,ready
+Tesoro Corp.,,,,historical_identity_missing
+"Wynn Resorts, Ltd.",1174922,WYNN,7011,ready
+"Public Service Enterprise Group, Inc.",788784,PEG,4931,ready
+"Fiserv, Inc.",798354,FISV,7374,ready
+Allergan PLC,1578845,,2834,price_identity_missing
+"Urban Outfitters, Inc.",,,,historical_identity_missing
+SL Green Realty Corp. REIT,,,,finance_separate
+"Estee Lauder Cos., Inc. Class A",,,,historical_identity_missing
+"Travelers Cos., Inc.",,,,historical_identity_missing
+Linear Technology Corp.,,,,historical_identity_missing
+Johnson & Johnson,200406,JNJ,2834,ready
+"Philip Morris International, Inc.",1413329,PM,2111,ready
+"Macy’s, Inc.",794367,M,5311,ready
+"Ameriprise Financial, Inc.",820027,,6282,finance_separate
+"Time Warner, Inc.",1105705,,4841,price_identity_missing
+Bristol-Myers Squibb Co.,14272,,2834,price_identity_missing
+Cognizant Technology Solutions Corp. Class A,1058290,CTSH,7371,ready
+Ball Corp.,9389,BALL,3411,ready
+"American Electric Power Co., Inc.",4904,AEP,4911,ready
+"CBRE Group, Inc. Class A REIT",,,,finance_separate
+"Rockwell Collins, Inc.",1137411,,3728,price_identity_missing
+"Illumina, Inc.",1110803,ILMN,3826,ready
+Sempra Energy,1032208,,4932,price_identity_missing
+"Boston Properties, Inc. REIT",,,,finance_separate
+"Equinix, Inc. REIT",,,,finance_separate
+"F5 Networks, Inc.",1048695,FFIV,3576,ready
+"Home Depot, Inc.",354950,HD,5211,ready
+"Hanesbrands, Inc.",1359841,,5600,price_identity_missing
+"Paychex, Inc.",723531,PAYX,8700,ready
+"Pitney Bowes, Inc.",,,,historical_identity_missing
+"Xylem, Inc.",1524472,XYL,3561,ready
+Vulcan Materials Co.,1396009,VMC,1400,ready
+"AvalonBay Communities, Inc. REIT",,,,finance_separate
+"Viacom, Inc. Class B",1339947,,4841,price_identity_missing
+"Leggett & Platt, Inc.",58492,,2510,price_identity_missing
+"Acuity Brands, Inc.",,,,historical_identity_missing
+General Motors Co.,1467858,GM,3711,ready
+"Motorola Solutions, Inc.",68505,MSI,3663,ready
+"Cooper Cos., Inc.",,,,historical_identity_missing
+Devon Energy Corp.,,,,historical_identity_missing
+PG&E Corp.,1004980,,4931,price_identity_missing
+Weyerhaeuser Co. REIT,,,,finance_separate
+Fastenal Co.,815556,FAST,5200,ready
+Campbell Soup Co.,,,,historical_identity_missing
+"C.H. Robinson Worldwide, Inc.",1043277,CHRW,4731,ready
+Newfield Exploration Co.,,,,historical_identity_missing
+J.M. Smucker Co.,,,,historical_identity_missing
+KeyCorp,,,,historical_identity_missing
+"Marriott International, Inc. Class A",,,,historical_identity_missing
+"CSRA, Inc.",1646383,,7373,price_identity_missing
+"United Parcel Service, Inc. Class B",1090727,UPS,4210,ready

@@ -87,9 +87,9 @@ def render_sample(t, full=False):
                    "27 mã Hàn Quốc và 54 mã Mỹ. 81/121 ứng viên có dữ liệu giá dài hạn đủ để kiểm định, chọn ngày 24-12-2026 theo bộ lọc tài chính, định giá và vốn hóa cũ 300 tỷ KRW."))
         first=cohort.iloc[0]
         n,total=int(first.companies),int(first.candidates)
-        st.write(t(f"홈 화면: 2026-12-24 평가 기준 {HOME_SCORE_THRESHOLD}점 이상 후보 {total}개 중 검증 완료 {n}개 종목(매수 당시 점수 아님). 나머지 {total-n}개는 장기 가격 검증 미완료입니다.",
-                   f"Home: {n} completed stocks out of {total} candidates scoring {HOME_SCORE_THRESHOLD}+ on 2026-12-24 (not their score at entry); {total-n} did not complete the long-history test.",
-                   f"Trang chủ: {n}/{total} mã đạt từ {HOME_SCORE_THRESHOLD} điểm ngày 24-12-2026 có kiểm định hoàn tất (không phải điểm tại lúc mua); {total-n} mã chưa hoàn tất." ))
+        st.write(t(f"기존 탐색적 연구: 2026-12-24 평가 기준 {HOME_SCORE_THRESHOLD}점 이상 후보 {total}개 중 검증 완료 {n}개 종목(매수 당시 점수 아님). 나머지 {total-n}개는 장기 가격 검증 미완료입니다.",
+                   f"Legacy exploratory study: {n} completed stocks out of {total} candidates scoring {HOME_SCORE_THRESHOLD}+ on 2026-12-24 (not their score at entry); {total-n} did not complete the long-history test.",
+                   f"Nghiên cứu cũ: {n}/{total} mã đạt từ {HOME_SCORE_THRESHOLD} điểm ngày 24-12-2026 có kiểm định hoàn tất (không phải điểm tại lúc mua); {total-n} mã chưa hoàn tất." ))
         st.write(t("A 장기 바닥 기술 신호 다음 거래일 시가에 매수, 252·504 거래일 보유 후 시가 청산. 매수·매도 각각 0.15% 비용을 반영한 완료 거래 수익률의 산술평균입니다. 승률은 순수익이 양수인 거래 비율입니다.",
                    "Buy at the next open after the A long-base technical signal and exit at the open after 252 or 504 sessions. Arithmetic mean of closed trades after 0.15% costs each side; win rate is the share of positive net trades.",
                    "Mua lúc mở cửa phiên sau tín hiệu kỹ thuật A, bán lúc mở cửa sau 252 hoặc 504 phiên. Trung bình số học lợi nhuận giao dịch đã đóng, phí 0,15% mỗi chiều; tỷ lệ thắng là tỷ lệ giao dịch có lãi."))

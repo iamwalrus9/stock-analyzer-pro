@@ -1,0 +1,101 @@
+name,ticker,status,valid_months,failed_months,missing_months,eligible_months
+Avery Dennison Corp.,AVY,filings_missing,0,0,0,0
+LyondellBasell Industries NV Class A,,historical_identity_missing,0,0,0,0
+Genuine Parts Co.,GPC,processed,14,29,77,0
+CMS Energy Corp.,,price_identity_missing,0,0,0,0
+Chevron Corp.,CVX,filings_missing,0,0,0,0
+AES Corp.,,price_identity_missing,0,0,0,0
+Cabot Oil & Gas Corp.,,price_identity_missing,0,0,0,0
+"AT&T, Inc.",,price_identity_missing,0,0,0,0
+Starbucks Corp.,SBUX,processed,23,48,49,0
+"Franklin Resources, Inc.",,finance_separate,0,0,0,0
+"Humana, Inc.",,finance_separate,0,0,0,0
+Raytheon Co.,,price_identity_missing,0,0,0,0
+"L Brands, Inc.",,historical_identity_missing,0,0,0,0
+"Best Buy Co., Inc.",,historical_identity_missing,0,0,0,0
+Cerner Corp.,,historical_identity_missing,0,0,0,0
+Boeing Co.,,price_identity_missing,0,0,0,0
+"Omnicom Group, Inc.",OMC,financial_criteria_failed,0,74,46,0
+Dun & Bradstreet Corp.,,historical_identity_missing,0,0,0,0
+"HCP, Inc. REIT",,finance_separate,0,0,0,0
+Costco Wholesale Corp.,,historical_identity_missing,0,0,0,0
+"Roper Technologies, Inc.",ROP,processed,120,0,0,0
+Federal Realty Investment Trust REIT,,finance_separate,0,0,0,0
+Allstate Corp.,,finance_separate,0,0,0,0
+Aon PLC,,finance_separate,0,0,0,0
+WestRock Co.,,price_identity_missing,0,0,0,0
+"Host Hotels & Resorts, Inc. REIT",,finance_separate,0,0,0,0
+DTE Energy Co.,,price_identity_missing,0,0,0,0
+"AutoNation, Inc.",AN,financial_data_missing,0,0,120,0
+CVS Health Corp.,CVS,processed,27,93,0,0
+LKQ Corp.,LKQ,processed,69,0,51,0
+Clorox Co.,,historical_identity_missing,0,0,0,0
+Sysco Corp.,,historical_identity_missing,0,0,0,0
+"Level 3 Communications, Inc.",,price_identity_missing,0,0,0,0
+"Yum! Brands, Inc.",YUM,financial_criteria_failed,0,84,36,0
+"Activision Blizzard, Inc.",,price_identity_missing,0,0,0,0
+Murphy Oil Corp.,,historical_identity_missing,0,0,0,0
+Unum Group,,finance_separate,0,0,0,0
+News Corp. Class A,,price_identity_missing,0,0,0,0
+"S&P Global, Inc.",SPGI,processed,39,38,43,0
+"Hartford Financial Services Group, Inc.",,historical_identity_missing,0,0,0,0
+"Aflac, Inc.",,finance_separate,0,0,0,0
+"CA, Inc.",,price_identity_missing,0,0,0,0
+"Regeneron Pharmaceuticals, Inc.",REGN,financial_data_missing,0,0,120,0
+"Under Armour, Inc. Class C",,price_identity_missing,0,0,0,0
+"Baxter International, Inc.",BAX,processed,62,58,0,0
+Mosaic Co.,MOS,processed,37,58,25,0
+"Citizens Financial Group, Inc.",,historical_identity_missing,0,0,0,0
+"DENTSPLY SIRONA, Inc.",XRAY,financial_criteria_failed,0,120,0,0
+Parker-Hannifin Corp.,PH,processed,108,12,0,0
+Tesoro Corp.,,historical_identity_missing,0,0,0,0
+"Wynn Resorts, Ltd.",WYNN,financial_criteria_failed,0,120,0,0
+"Public Service Enterprise Group, Inc.",PEG,processed,2,118,0,0
+"Fiserv, Inc.",FISV,processed,24,34,62,0
+Allergan PLC,,price_identity_missing,0,0,0,0
+"Urban Outfitters, Inc.",,historical_identity_missing,0,0,0,0
+SL Green Realty Corp. REIT,,finance_separate,0,0,0,0
+"Estee Lauder Cos., Inc. Class A",,historical_identity_missing,0,0,0,0
+"Travelers Cos., Inc.",,historical_identity_missing,0,0,0,0
+Linear Technology Corp.,,historical_identity_missing,0,0,0,0
+Johnson & Johnson,JNJ,financial_data_missing,0,0,120,0
+"Philip Morris International, Inc.",PM,financial_criteria_failed,0,120,0,0
+"Macy’s, Inc.",M,processed,11,109,0,0
+"Ameriprise Financial, Inc.",,finance_separate,0,0,0,0
+"Time Warner, Inc.",,price_identity_missing,0,0,0,0
+Bristol-Myers Squibb Co.,,price_identity_missing,0,0,0,0
+Cognizant Technology Solutions Corp. Class A,CTSH,processed,50,0,70,0
+Ball Corp.,BALL,financial_criteria_failed,0,91,29,0
+"American Electric Power Co., Inc.",AEP,financial_criteria_failed,0,120,0,0
+"CBRE Group, Inc. Class A REIT",,finance_separate,0,0,0,0
+"Rockwell Collins, Inc.",,price_identity_missing,0,0,0,0
+"Illumina, Inc.",ILMN,processed,38,0,82,0
+Sempra Energy,,price_identity_missing,0,0,0,0
+"Boston Properties, Inc. REIT",,finance_separate,0,0,0,0
+"Equinix, Inc. REIT",,finance_separate,0,0,0,0
+"F5 Networks, Inc.",FFIV,processed,36,0,84,0
+"Home Depot, Inc.",HD,financial_criteria_failed,0,120,0,0
+"Hanesbrands, Inc.",,price_identity_missing,0,0,0,0
+"Paychex, Inc.",PAYX,processed,12,77,31,0
+"Pitney Bowes, Inc.",,historical_identity_missing,0,0,0,0
+"Xylem, Inc.",XYL,processed,120,0,0,0
+Vulcan Materials Co.,VMC,processed,118,2,0,0
+"AvalonBay Communities, Inc. REIT",,finance_separate,0,0,0,0
+"Viacom, Inc. Class B",,price_identity_missing,0,0,0,0
+"Leggett & Platt, Inc.",,price_identity_missing,0,0,0,0
+"Acuity Brands, Inc.",,historical_identity_missing,0,0,0,0
+General Motors Co.,GM,financial_data_missing,0,0,120,0
+"Motorola Solutions, Inc.",MSI,financial_criteria_failed,0,120,0,0
+"Cooper Cos., Inc.",,historical_identity_missing,0,0,0,0
+Devon Energy Corp.,,historical_identity_missing,0,0,0,0
+PG&E Corp.,,price_identity_missing,0,0,0,0
+Weyerhaeuser Co. REIT,,finance_separate,0,0,0,0
+Fastenal Co.,FAST,financial_data_missing,0,0,120,0
+Campbell Soup Co.,,historical_identity_missing,0,0,0,0
+"C.H. Robinson Worldwide, Inc.",CHRW,processed,72,48,0,0
+Newfield Exploration Co.,,historical_identity_missing,0,0,0,0
+J.M. Smucker Co.,,historical_identity_missing,0,0,0,0
+KeyCorp,,historical_identity_missing,0,0,0,0
+"Marriott International, Inc. Class A",,historical_identity_missing,0,0,0,0
+"CSRA, Inc.",,price_identity_missing,0,0,0,0
+"United Parcel Service, Inc. Class B",UPS,financial_data_missing,0,0,120,0

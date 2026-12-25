@@ -287,3 +287,47 @@ advanced quality, undervaluation, size and minimum-score filters, the A/B/C
 signal scan and audit/CSV sections. Guest preview remains fixed to five rows
 per market. Existing screening sessions migrate to ranking. No financial
 eligibility or scoring formula changes.
+
+### v18.0 — US entry-date score pilot (2016–2026)
+The public landing page now uses US point-in-time results only, not the
+retrospective 2026 score cohort. Legacy A/B/C and Korean research remain
+in the signed-in research area. No completed trades means no return/win
+rate, never "0%". Two horizons only, 252/504 trading sessions.
+
+* Source: [SEC companyfacts API](https://www.sec.gov/search-filings/edgar-application-programming-interfaces);
+  original 10-K accession, full-year values and previous-year comparatives
+  in the same accession. Only filings strictly before decision date.
+* Fixed historical sample: 100 names selected by ascending SHA-256 of
+  `MSQ-US-2016:` plus original instrument name from the 506 holdings
+  in a [2016 S&P 500 tracking fund SEC filing](https://www.sec.gov/Archives/edgar/data/884394/000119312516777823/d235904dn30d.htm) (period 2016-09-30,
+  filed 2016-11-28). Frozen names, mapping and exclusions in
+  `us_pit_manifest.csv`. Never substitute missing/delisted names.
+* Monthly last session decision, next session open entry, exit after
+  252/504 sessions at open. No overlapping trades per stock/horizon.
+  Adjusted execution price proxy includes dividends and splits; fee 15 bps
+  per side, no tax, FX or slippage. Open trades excluded.
+* Canonical ranking factors and default weights, operating-profit EV
+  target 10x. Estimated market cap uses known shares and split-unit
+  normalization; debt and cash from original filings. Fixed US cap
+  floor $50m (not historical KRW conversion), ROE >=5%, liabilities/equity
+  <=200%, positive operating and net earnings, score >=80, quality >=60,
+  estimated undervaluation >=10%. Financials and REITs separate. No
+  technical signal in this score-based research. Cutoff 2026-12-24.
+* Coverage: 19/100 stocks had at least one calculable month (982 stock-months).
+  25 historical issuer mappings missing, 23 price identifiers missing,
+  16 financial/REIT exclusions, 9 failed financial gates, 6 incomplete
+  financial inputs, 2 missing filings. Zero qualifying months and zero
+  closed trades at both horizons. Separate predeclared DIA 30-holder
+  pilot (SEC submission 2016-12-15) also has zero trades. These results
+  are insufficient evidence of strategy performance, not a 0% return.
+* `python build_us_pit.py CACHE OUTPUT` regenerates the derived tables
+  from the frozen manifest (cache name `sp100_manifest.csv`, reproducible via
+  `prepare_us_pit.py` using the archived fund report, SEC 2016Q3 financial
+  statement data `sub.txt` and SEC ticker mapping), SEC
+  Companyfacts JSON and historical prices CSV per mapped ticker. Raw
+  third-party prices are not distributed here. Historical CIK mappings
+  and source availability are incomplete, continuity and delisting/
+  halt history not fully verified, only annual reports, enterprise
+  value approximate; survivor/data-selection bias remains. This is
+  not a full US market or actual portfolio backtest; data rights must
+  be verified before commercial distribution.

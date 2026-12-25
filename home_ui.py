@@ -61,34 +61,8 @@ def holding_examples(path=None):
 
 
 def home_content(t,weights,target):
-    from research_sample import score_examples,HOME_SCORE_THRESHOLD
-    try:
-        demo=score_examples()
-    except (OSError,ValueError,KeyError,TypeError):
-        st.info(t("검증된 연구자료를 불러올 수 없습니다.","Verified research is unavailable.","Không thể tải kết quả kiểm định."))
-        return
-
-    first=demo.iloc[0]
-    n,total=int(first.companies),int(first.candidates)
-    stamp=first["asof"]
-    fee=f'{first["fee_bps"]/100:.2f}%'
-    st.subheader(t(f"MyStockQuant {HOME_SCORE_THRESHOLD}점 이상",f"MyStockQuant score {HOME_SCORE_THRESHOLD}+",f"MyStockQuant từ {HOME_SCORE_THRESHOLD} điểm"))
-    st.caption(t(f"{stamp} 기본 점수 기준 · {n}/{total}종목 검증 완료 · 과거 A전략 평균 수익률",
-                 f"Default-model scores as of {stamp} · {n}/{total} stocks completed · Historical strategy A average return",
-                 f"Điểm mô hình mặc định ngày {stamp} · {n}/{total} mã đã kiểm định · Lợi nhuận TB chiến lược A"))
-    cards=[]
-    for r in demo[demo.days.isin([252,504])].itertuples(index=False):
-        label=f"{int(r.days/21)}{t('개월',' months',' tháng')}"
-        avg=f"{r.avg:+.1f}%"
-        win=t(f"승률 {r.winrate:.1f}%",f"Win {r.winrate:.1f}%",f"Thắng {r.winrate:.1f}%")
-        count=t(f"{int(r.trades):,}건",f"{int(r.trades):,} trades",f"{int(r.trades):,} giao dịch")
-        # Color distinguishes returns without implying a forecast or a guarantee.
-        color="positive" if r.avg>=0 else "negative"
-        cards.append(f'<div class="msq-return-card"><b>{label}</b><strong class="{color}">{avg}</strong><small>{win} · {count}</small></div>')
-    st.markdown('<div class="msq-return-grid">'+"".join(cards)+'</div>',unsafe_allow_html=True)
-    st.caption(t(f"매수 당시 점수 기준 아님 · 완료 거래 평균 · 3,000억 원 기준 · 편도 비용 {fee}. 표본 편향 가능. 실제 투자·가치선 수익률이 아닙니다. 세금·슬리피지·환율 미반영.",
-                 f"Not entry-date scores · closed-trade mean · prior KRW 300bn cap floor · cost {fee}/side. Sample bias; not realized or valuation-line returns. Taxes, slippage and FX excluded.",
-                 f"Không phải điểm lúc mua · TB giao dịch đã đóng · ngưỡng vốn hóa cũ 300 tỷ KRW · phí {fee}/chiều. Lệch mẫu; không phải lợi nhuận thực tế hay đường định giá. Chưa gồm thuế, trượt giá và tỷ giá."))
+    from us_pit_ui import render_us_pit
+    render_us_pit(t)
     st.button(t("검증 결과 자세히","View backtest details","Xem chi tiết kiểm định"),key="home_research",on_click=open_research)
 
 def open_research():

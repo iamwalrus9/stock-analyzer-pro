@@ -4,6 +4,7 @@ from streamlit.testing.v1 import AppTest
 from home_ui import performance_examples, holding_examples
 from research_sample import sample_rows,score_examples,scored_rows
 from search_history import mark_visit
+from us_pit_ui import load_results
 
 class LandingPage(unittest.TestCase):
     def test_saved_examples_are_not_best_only(self):
@@ -54,15 +55,16 @@ class LandingPage(unittest.TestCase):
         self.assertEqual(a.segmented_control(key="view").options,["홈","가치평가","랭킹","백테스트"])
         self.assertIsNone(a.selectbox(key="company").value)
         self.assertEqual(len(a.table),0)
-        cards=next(x.value for x in a.markdown if "msq-return-grid" in x.value and "msq-return-card" in x.value and "+32.0%" in x.value)
-        self.assertIn("+56.0%",cards)
-        self.assertNotIn("+80.8%",cards)
+        cards=next(x.value for x in a.markdown if 'class="msq-return-card"' in x.value)
+        self.assertNotIn("+32.0%",cards)
+        self.assertNotIn("+56.0%",cards)
         self.assertEqual(cards.count('class="msq-return-card"'),2)
+        self.assertEqual(cards.count("완료 거래 없음"),2)
         captions=[x.value for x in a.caption]
-        self.assertIn("2026-12-24 기본 점수 기준 · 15/26종목 검증 완료 · 과거 A전략 평균 수익률",captions)
-        self.assertTrue(any("완료 거래 평균" in c and "3,000억 원 기준" in c and "매수 당시 점수 기준 아님" in c and "표본 편향" in c and "실제 투자·가치선 수익률이 아닙니다" in c for c in captions))
+        self.assertIn("2016.12–2026.12 · 당시 공시 기준 · 19/100종목 점수 산출 가능",captions)
+        self.assertTrue(any("표본 부족" in c for c in captions))
         self.assertFalse(any("SPY" in c or "10년 가격 신호 연구" in c for c in captions))
-        self.assertTrue(any(h.value=="MyStockQuant 80점 이상" for h in a.subheader))
+        self.assertTrue(any(h.value=="미국 · MyStockQuant 80점 이상" for h in a.subheader))
         self.assertFalse(any("bound method" in text or "dtype:" in text for text in captions))
         for call in mocks[0:3]+mocks[4:6]:
             call.assert_not_called()
@@ -89,5 +91,5 @@ class LandingPage(unittest.TestCase):
         self.assertFalse(a.exception)
         self.assertTrue(any("전체 전략 연구" in h.value for h in a.subheader))
         captions=[x.value for x in a.caption]
-        self.assertTrue(any(x.startswith("2026-12-24 · ") for x in captions))
+        self.assertTrue(any("당시 공시 기준" in x for x in captions))
         self.assertFalse(any("bound method" in text or "dtype:" in text for text in captions))

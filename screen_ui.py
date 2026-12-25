@@ -195,17 +195,16 @@ def render_ranking(t,result,member,labels):
 
 def render_research(t,weights,target,data,member=False):
     st.subheader(t("전체 전략 연구","Portfolio strategy research","Nghiên cứu chiến lược danh mục"))
-    from research_sample import render_sample
-    render_sample(t,full=member)
+    from us_pit_ui import render_us_pit
+    render_us_pit(t,full=member,details=True)
     if not member:
-        # Aggregate historical evidence and risks remain public; no bulk
-        # candidate listing or live candidate research is sent to guests.
-        render_track_research(t,pd.DataFrame(),())
-        render_risk_lab(t,pd.DataFrame(),())
         login_prompt(t,"research_login")
         return
+    from research_sample import render_sample
+    st.caption(t("기존 탐색적 연구 · 현재 후보 기준","Legacy exploratory research · current candidates","Nghiên cứu thăm dò cũ · ứng viên hiện tại"))
+    render_sample(t,full=True)
     market=st.selectbox(t("연구 시장","Research market","Thị trường nghiên cứu"),["ALL","KR","US"],
-                        format_func=lambda k:market_name(t,k),key="research_country")
+                        index=2,format_func=lambda k:market_name(t,k),key="research_country")
     if market!="ALL":
         data=data[data.market.eq(market)]
     data=gate_frame(data)
